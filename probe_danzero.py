@@ -52,6 +52,12 @@ rnd = GuanDanRound(level=2, hands=hands, first_player=0, team_levels=(2, 2))
 rec("hands", p0=hands[0])
 
 try:
+    agent.reset(0, 2)
+    rec("reset", seat=0, level=2)
+except Exception as e:
+    rec("reset_err", err=str(e))
+
+try:
     agent.notify_start(hands[0])
     rec("notify_start", hand=hands[0])
 except Exception as e:
