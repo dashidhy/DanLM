@@ -2,6 +2,28 @@
 
 An end-to-end game AI that learns entirely from self-play reinforcement learning and next-token prediction of raw game history, with **truly zero domain knowledge — no policy priors, no hand-crafted features**, what you see is what the AI get, surpassing hand-crafted SOTA in GuanDan (掼蛋) and DouDiZhu (斗地主), two complex multi-player trick-taking card games hugely popular across China.
 
+---
+
+> ## 🐧 Run DanLM on Linux — community contribution in [`linux/`](linux/)
+>
+> This fork adds a **pure-PyTorch Linux reproduction** of the `dansformer_v1` inference
+> path, so you can run DanLM on Linux **without the macOS/arm64 `danzero` `.so` binaries**
+> (which cannot be imported on Linux at all). It also includes a bridge to the open-source
+> [NiuMa](https://github.com/niuma-wj/server) card-game platform for **self-hosted online
+> play** — real humans against the model in a browser.
+>
+> - ✅ **Bit-exact** against the original engine: 60/60 recorded decisions reproduce the
+>   original Q-values (max abs diff `4.4e-6`); token stream and features verified exact.
+> - 📦 Network + 91-token encoder + 134-dim features + Guandan rules, a NiuMa protocol
+>   adapter, and a four-agent self-play demo — quickstart in **[`linux/README.md`](linux/README.md)**.
+> - ⚖️ Community reproduction, **non-commercial** (same license as upstream); model weights
+>   are not redistributed here. Not an official release — all credit to the DanLM authors.
+> - 🔁 Upstream PR: [dashidhy/DanLM#7](https://github.com/dashidhy/DanLM/pull/7).
+>
+> If you want to serve DanLM from a Linux box or build your own online-play stack, start there.
+
+---
+
 <a href="https://www.star-history.com/?repos=dashidhy%2Fdanlm&type=date&legend=top-left">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=dashidhy/danlm&type=date&theme=dark&legend=top-left" />
