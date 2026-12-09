@@ -103,7 +103,10 @@ for name in ["legal_plays", "legal_actions", "actions", "legal", "plays"]:
         break
 
 # select_play 暴力签名
-cand = [(obs0,), (obs0, legal), (legal,), (obs0, 0), (obs0, 0, 2),
+rec("rnd_state", t=str(type(rnd.state)), attrs=[a for a in dir(rnd.state) if not a.startswith("_")][:20])
+cand = [(rnd.state,), (rnd,), (rnd.state, 0), (rnd, 0),
+        (obs0, rnd.state), (rnd.state, obs0), (rnd.state, legal),
+        (obs0,), (obs0, legal), (legal,), (obs0, 0), (obs0, 0, 2),
         (hands[0], obs0), (obs0, hands[0]), (obs0, 2)]
 combo, act = try_all(agent.select_play, [c for c in cand if legal is not None or len(c) < 2 or c[1] != legal], "select_play")
 if combo is None and legal is not None:
