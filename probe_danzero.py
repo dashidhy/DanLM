@@ -1,45 +1,137 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""DanZero 对拍探针 v6b — get_observation 无参 + 全签名暴力测试，全程容错。"""
-import json, traceback, glob
+"""DanZero 探针 v8 — 捕获模型内部真值（token/feat/Q），2026-12-09 皮皮虾。
+
+目标（一次全解）：
+  1. token 序列：nn.Module hook 抓 int 张量输入
+  2. 134 维 feat：抓 last-dim==134 的输入张量
+  3. Q 值：抓模型输出
+  4. legal 矩阵：每决策点全量 dump（枚举语义真值）
+  5. tokenizer 真值：尝试 encoder v1t 的 encode_observation
+
+流程：与 v6h 相同（seed 11 同局复现），加捕获层。
+"""
+import json, traceback, glob, sys
 import numpy as np
+import torch
+import torch.nn as nn
 
 RECORDS = []
+CAPS = []   # 模型调用捕获
+DECS = []   # 决策点
 
-def _jsonable(x, depth=0):
-    if isinstance(x, np.ndarray):
-        return {"nd": list(x.shape), "d": x.flatten()[:200].tolist()}
-    if depth > 3:
-        return repr(x)[:200]
-    if isinstance(x, (int, float, bool, str)) or x is None:
-        return x
-    if isinstance(x, (list, tuple)):
-        return [_jsonable(v, depth + 1) for v in x[:60]]
-    if isinstance(x, dict):
-        return {str(k)[:40]: _jsonable(v, depth + 1) for k, v in list(x.items())[:40]}
-    return repr(x)[:200]
+
+def _round(x):
+    if isinstance(x, float):
+        return round(x, 5)
+    return x
+
+
+def _tensor(payload, cap=200000):
+    """tensor → json 友好（值 round 5 位）"""
+    if isinstance(payload, torch.Tensor):
+        t = payload.detach().cpu()
+        if t.dtype in (torch.int64, torch.int32, torch.int16, torch.uint8, torch.bool):
+            return {"dtype": str(t.dtype), "shape": list(t.shape),
+                    "d": t.flatten().tolist()[:cap]}
+        a = t.float().numpy().flatten()[:cap]
+        return {"dtype": str(t.dtype), "shape": list(t.shape),
+                "d": [round(float(v), 5) for v in a]}
+    if isinstance(payload, np.ndarray):
+        return {"dtype": str(payload.dtype), "shape": list(payload.shape),
+                "d": [_round(v.item()) for v in payload.flatten()[:cap]]}
+    return repr(payload)[:200]
+
+
+def _walk_modules(root, max_depth=4):
+    """在 agent/round 对象里递归找 nn.Module 实例"""
+    found = []
+    seen = set()
+
+    def walk(obj, path, depth):
+        if depth > max_depth or len(found) > 12:
+            return
+        oid = id(obj)
+        if oid in seen:
+            return
+        seen.add(oid)
+        if isinstance(obj, nn.Module):
+            found.append((path, obj))
+            return
+        d = None
+        try:
+            d = vars(obj)
+        except Exception:
+            try:
+                d = {k: getattr(obj, k) for k in dir(obj) if not k.startswith("_")
+                     and not callable(getattr(obj, k, None))}
+            except Exception:
+                return
+        if not isinstance(d, dict):
+            return
+        for k, v in list(d.items())[:60]:
+            if isinstance(v, (int, float, str, bytes, bool, type(None))):
+                continue
+            walk(v, f"{path}.{k}", depth + 1)
+
+    walk(root, "root", 0)
+    return found
+
+
+# ---------------- 全局 hook ----------------
+_orig_call = nn.Module.__call__
+
+
+def _hook_call(self, *args, **kwargs):
+    out = _orig_call(self, *args, **kwargs)
+    try:
+        tensors = []
+        for a in list(args):
+            if isinstance(a, torch.Tensor):
+                tensors.append(a)
+        for a in list(kwargs.values()):
+            if isinstance(a, torch.Tensor):
+                tensors.append(a)
+        has134 = any(t.dim() >= 2 and t.shape[-1] == 134 for t in tensors)
+        out_is_q = isinstance(out, torch.Tensor) and out.dim() >= 2 and out.shape[-1] == 1
+        cls = type(self).__name__
+        if has134 or out_is_q:
+            cap = {"i": len(CAPS), "cls": cls, "mod": type(self).__module__,
+                   "out_shape": list(out.shape) if isinstance(out, torch.Tensor) else repr(out)[:80]}
+            ints = [t for t in tensors if t.dtype in (torch.int64, torch.int32, torch.int16)]
+            if ints:
+                cap["tokens"] = _tensor(ints[0])
+            f134 = [t for t in tensors if t.dim() >= 2 and t.shape[-1] == 134]
+            if f134:
+                cap["feats"] = _tensor(f134[0], cap=400000)
+            if out_is_q:
+                cap["q"] = _tensor(out, cap=2000)
+            cap["in_shapes"] = [[list(t.shape), str(t.dtype)] for t in tensors]
+            CAPS.append(cap)
+    except Exception as e:
+        RECORDS.append({"m": "hook_err", "e": str(e)[:200]})
+    return out
+
+
+nn.Module.__call__ = _hook_call
+
 
 def rec(tag, **kv):
-    RECORDS.append({"m": tag, **{k: _jsonable(v) for k, v in kv.items()}})
+    RECORDS.append({"m": tag, **kv})
     print("[rec]", tag)
 
-def try_all(fn, combos, label):
-    for combo in combos:
-        try:
-            out = fn(*combo)
-            print(f"[SUCCESS {label}]", [str(type(c))[:25] for c in combo])
-            return combo, out
-        except TypeError as e:
-            pass
-        except Exception as e:
-            print(f"  [{label} other]", str(e)[:90])
-    return None, None
 
+# ---------------- 游戏流程（v6h 同款） ----------------
 from danzero.eval.agents import create_agent
 from danzero.engine.game import GuanDanRound
 
 ck = glob.glob("ckpts/DanLM_v1/*.pt")[0]
 agent = create_agent(ck, "cpu")
+
+mods = _walk_modules(agent)
+RECORDS.append({"m": "agent_modules",
+                "found": [[p, type(m).__name__, m.__class__.__module__] for p, m in mods]})
+print("[agent_modules]", [(p, type(m).__name__) for p, m in mods])
 
 rng = np.random.default_rng(11)
 pool = [c for c in range(54) for _ in range(2)]
@@ -49,119 +141,166 @@ for i, c in enumerate(pool):
     hands[i % 4][c] += 1
 
 rnd = GuanDanRound(level=2, hands=hands, first_player=0, team_levels=(2, 2))
-rec("hands", p0=hands[0])
 
+agent.reset(0, 2)
+agent.notify_start(hands[0])
+rec("setup_done", caps_after_setup=len(CAPS))
+
+obs = rnd.get_observation()
+obs0 = obs[0] if isinstance(obs, (list, tuple)) else obs
+
+# tokenizer / encoder 真值尝试
 try:
-    agent.reset(0, 2)
-    rec("reset", seat=0, level=2)
+    import danzero.encoding.tokenizer as TK
+    names = [n for n in dir(TK) if not n.startswith("_")]
+    RECORDS.append({"m": "tokenizer_names", "n": names})
+    for fn in names:
+        obj = getattr(TK, fn)
+        if callable(obj) and any(s in fn.lower() for s in ("token", "encode")):
+            try:
+                out = obj(obs0)
+                RECORDS.append({"m": "tok_try", "fn": fn, "ok": True, "out": _tensor(out) if isinstance(out, (np.ndarray, torch.Tensor)) else repr(out)[:500]})
+            except Exception as e:
+                RECORDS.append({"m": "tok_try", "fn": fn, "ok": False, "err": str(e)[:160]})
+    # 尝试 tokenize 事件序列
+    try:
+        st = rnd.state
+        ah = st.action_history
+        RECORDS.append({"m": "action_history", "repr": repr(ah)[:4000], "len": len(ah) if hasattr(ah, "__len__") else None})
+    except Exception as e:
+        RECORDS.append({"m": "ah_err", "e": str(e)[:200]})
 except Exception as e:
-    rec("reset_err", err=str(e))
+    RECORDS.append({"m": "tokenizer_mod_err", "e": str(e)[:200]})
 
+# encoder encode_observation 尝试（v0/v1t）
 try:
-    agent.notify_start(hands[0])
-    rec("notify_start", hand=hands[0])
-except Exception as e:
-    rec("notify_start_err", err=str(e))
-
-# get_observation 无参（可能返回单 obs 或 4 obs 列表）
-obs = None
-try:
-    obs = rnd.get_observation()
-    rec("obs", t=str(type(obs)), len=(len(obs) if hasattr(obs, "__len__") else None))
-except Exception as e:
-    rec("obs_err", err=str(e))
-
-if obs is not None and isinstance(obs, (list, tuple)):
-    obs0 = obs[0]
-    rec("obs_list_elem", t=str(type(obs0)))
-else:
-    obs0 = obs
-
-if obs0 is not None:
-    attrs = [a for a in dir(obs0) if not a.startswith("__")]
-    rec("obs_attrs", attrs=attrs)
-    fields = {}
-    for a in attrs:
-        if a.startswith("_"):
-            continue
+    from danzero.encoding import get_encoder
+    for ver in ("v0", "v1t"):
         try:
-            v = getattr(obs0, a)
-            fields[a] = v if isinstance(v, (int, float, str, bool, type(None))) else (str(type(v))[:40], getattr(v, "shape", getattr(v, "__len__", lambda: None)()))
+            enc = get_encoder(ver)
+            out = enc.encode_observation(obs0)
+            if isinstance(out, tuple):
+                RECORDS.append({"m": f"enc_{ver}", "tuple_len": len(out),
+                                "parts": [_tensor(p) for p in out[:3]]})
+            else:
+                RECORDS.append({"m": f"enc_{ver}", "out": _tensor(out)})
+        except Exception as e:
+            RECORDS.append({"m": f"enc_{ver}_err", "e": str(e)[:200]})
+except Exception as e:
+    RECORDS.append({"m": "enc_import_err", "e": str(e)[:200]})
+
+
+def obs_snapshot(o, seat, tagn):
+    d = {"m": "decision", "idx": tagn, "seat": seat,
+         "player": int(getattr(o, "player", -1)),
+         "is_leading": bool(getattr(o, "is_leading", False)),
+         "caps_mark": len(CAPS)}
+    for name in ("hand", "last_action", "last_teammate_action", "lead_play", "other_unseen"):
+        v = getattr(o, name, None)
+        if v is not None:
+            d[name] = _tensor(np.asarray(v))
+    lp = getattr(o, "legal_plays", None)
+    if lp is not None:
+        arr = np.asarray(lp)
+        d["legal_shape"] = list(arr.shape)
+        d["legal"] = [_round(float(x)) for x in arr.flatten()[:400 * 80]]
+    for name in ("round_level", "own_team_level", "opp_team_level"):
+        v = getattr(o, name, None)
+        if v is not None:
+            d[name] = int(v)
+    for name in ("played_cards", "remaining_counts", "finish_order"):
+        try:
+            v = getattr(o, name, None)
+            d[name] = repr(v)[:400]
         except Exception:
             pass
-    rec("obs_fields", fields=fields)
-    print("[obs_fields]", json.dumps(fields, default=str)[:800])
+    struct = getattr(o, "_obs", None)
+    return d
 
-legal = None
-for name in ["legal_plays", "legal_actions", "actions", "legal", "plays"]:
-    v = getattr(obs0, name, None)
-    if v is not None:
-        legal = v
-        rec("legal_found", field=name, n=(len(v) if hasattr(v, "__len__") else None))
-        if hasattr(v, "__len__") and len(v) > 0:
-            rec("legal0", item=v[0])
+
+# ---- 首决策 ----
+d0 = obs_snapshot(obs0, 0, 0)
+act = None
+for combo in [(obs0, rnd), (obs0, rnd.state)]:
+    try:
+        act = agent.select_play(*combo)
         break
-
-# select_play 暴力签名
-rec("rnd_state", t=str(type(rnd.state)), attrs=[a for a in dir(rnd.state) if not a.startswith("_")][:20])
-import types as _types
-_ns = _types.SimpleNamespace(state=rnd.state)
-cand = [(obs0, rnd), (legal, rnd), (rnd, rnd), (obs0, _ns), (rnd.state, rnd),
-        (rnd.state,), (rnd,), (rnd.state, 0), (rnd, 0),
-        (obs0, rnd.state), (rnd.state, obs0), (rnd.state, legal),
-        (obs0,), (obs0, legal), (legal,), (obs0, 0), (obs0, 0, 2),
-        (hands[0], obs0), (obs0, hands[0]), (obs0, 2)]
-combo, act = try_all(agent.select_play, [c for c in cand if legal is not None or len(c) < 2 or c[1] != legal], "select_play")
-if combo is None and legal is not None:
-    combo, act = try_all(agent.select_play, [(obs0,), (obs0, legal), (legal,)], "select_play2")
+    except TypeError:
+        continue
+    except Exception as e:
+        RECORDS.append({"m": "sel_err", "e": str(e)[:200]})
+        break
+d0["action"] = int(act) if act is not None else None
+DECS.append(d0)
 if act is not None:
-    rec("select_play_ok", combo=[str(type(c))[:30] for c in combo], action=act)
+    rnd.step(act)
+    try:
+        agent.observe_action(0, act, 2)
+    except Exception:
+        try:
+            agent.observe_action(0, act)
+        except Exception:
+            pass
 
-    # step 签名暴力测试
-    sc, _ = try_all(rnd.step, [(act,), (0, act), (act, 0)], "step")
-    if sc is not None:
-        # observe_action 签名
-        oc, _ = try_all(agent.observe_action, [(0, act), (act,), (0, act, 2)], "observe_action")
-        # 驱动更多步
-        print("=== 驱动 60 步 ===")
-        cur, steps = 1, 1
-        while steps < 60:
+# ---- 循环 ----
+cur, steps = 1, 1
+while steps < 60:
+    try:
+        o = rnd.get_observation()
+        if isinstance(o, (list, tuple)):
+            o = o[cur] if cur < len(o) else o[0]
+        a2 = agent.select_play(o, rnd)
+        DECS.append({**obs_snapshot(o, cur, len(DECS)), "action": int(a2)})
+        rnd.step(a2)
+        try:
+            agent.observe_action(cur, a2, 2)
+        except Exception:
             try:
-                o = rnd.get_observation()
-                if isinstance(o, (list, tuple)):
-                    o = o[cur] if cur < len(o) else o[0]
-                lg = None
-                for nm in ["legal_plays", "legal_actions", "actions"]:
-                    lg = getattr(o, nm, None)
-                    if lg is not None:
-                        break
-                a2 = agent.select_play(o, rnd)
-                lp = o.legal_plays
-                chosen = lp[int(a2)] if hasattr(lp, "shape") and int(a2) < lp.shape[0] else None
-                rec("turn", seat=cur, action=a2, hand=o.hand, legal_n=(lp.shape[0] if hasattr(lp, "shape") else None), lead=o.lead_play, last=o.last_action, last_tm=o.last_teammate_action, is_leading=o.is_leading, chosen_feat=chosen)
-                rnd.step(a2)
-                try:
-                    agent.observe_action(cur, a2, 2)
-                except Exception:
-                    try:
-                        agent.observe_action(cur, a2)
-                    except Exception:
-                        pass
-                cur = (cur + 1) % 4
-                steps += 1
-                if rnd.done:
-                    rec("finish", steps=steps, order=str(rnd.finish_order), rewards=str(rnd.rewards))
-                    break
-            except Exception as e:
-                rec("drive_err", err=str(e)[:150])
-                break
-        rec("final", steps=steps)
+                agent.observe_action(cur, a2)
+            except Exception:
+                pass
+        cur = (cur + 1) % 4
+        steps += 1
+        if rnd.done:
+            rec("finish", steps=steps, order=str(rnd.finish_order), rewards=str(rnd.rewards))
+            break
+    except Exception as e:
+        rec("drive_err", err=str(e)[:200])
+        break
+rec("final", steps=steps)
 
-print()
-print("=== RECORDS_BEGIN ===")
-print(json.dumps(RECORDS[:80], ensure_ascii=False, default=str)[:24000])
-print("=== RECORDS_END ===")
-print("total:", len(RECORDS))
-with open("/tmp/probe6b_records.json", "w") as f:
-    json.dump(RECORDS, f, ensure_ascii=False, default=str)
-print("saved")
+# ---- get_q_values 尝试 ----
+try:
+    o = rnd.get_observation()
+    o = o[cur] if isinstance(o, (list, tuple)) else o
+    lp = np.asarray(getattr(o, "legal_plays"))
+    for sig in [(o,), (o, lp), (o, rnd), (o, rnd.state)]:
+        try:
+            q = agent.get_q_values(*sig)
+            RECORDS.append({"m": "qvals", "sig": [str(type(x).__name__) for x in sig],
+                            "q": _tensor(np.asarray(q), cap=2000)})
+            break
+        except TypeError:
+            continue
+        except Exception as e:
+            RECORDS.append({"m": "qvals_err", "sig": len(sig), "e": str(e)[:150]})
+except Exception as e:
+    RECORDS.append({"m": "qvals_wrap_err", "e": str(e)[:200]})
+
+out = {"records": RECORDS, "captures": CAPS, "decisions": DECS}
+with open("/tmp/probe8.json", "w") as f:
+    json.dump(out, f, ensure_ascii=False, default=str)
+print("saved /tmp/probe8.json",
+      "records:", len(RECORDS), "captures:", len(CAPS), "decisions:", len(DECS))
+
+# 摘要打印（日志可见）
+summary = {"m": "summary",
+           "caps": [{"i": c["i"], "cls": c["cls"], "out_shape": c.get("out_shape"),
+                     "has_tokens": "tokens" in c, "has_feats": "feats" in c,
+                     "has_q": "q" in c} for c in CAPS[:40]],
+           "decisions": len(DECS)}
+print("=== SUMMARY ===")
+print(json.dumps(summary, ensure_ascii=False))
+print("=== PROBE8 JSON SIZE ===")
+import os
+print(os.path.getsize("/tmp/probe8.json"))
