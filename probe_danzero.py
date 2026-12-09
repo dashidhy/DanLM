@@ -1,160 +1,140 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""DanZero .so 探针 — macOS(arm64) + Python3.12。v2：修语法 + 报告打印到日志。"""
+"""DanZero 对拍探针 v3 — 录制真实调用输入，锁定 feat/token 拼接细节。
 
-import json, os, sys, traceback
+策略：monkey-patch TransformerAgent 的关键方法，用 recording wrapper 包住，
+跑 evaluate 真实对局，把每次调用的入参全部录下来（截断存储）。
+"""
+import json, sys, traceback, glob
 
-REPORT = {"steps": {}, "ok": [], "fail": []}
+RECORDS = []
 
-def step(name):
-    def deco(fn):
-        try:
-            REPORT["steps"][name] = fn() or "ok"
-            REPORT["ok"].append(name)
-            print("[ok] " + name)
-        except Exception as e:
-            REPORT["fail"].append(name)
-            REPORT["steps"][name] = "ERR " + str(e) + " | " + traceback.format_exc()[-600:]
-            print("[ERR] " + name + ": " + str(e))
-    return deco
-
-BEHAVIOR = []
-
-@step("env")
-def _():
-    import platform
-    return {"python": sys.version, "machine": platform.machine(), "ver": platform.mac_ver()}
-
-@step("import_danzero_encoding")
-def _():
-    import danzero.encoding as enc
-    return sorted(list(vars(enc).keys()))[:60]
-
-@step("dump_tokenizer_module")
-def _():
-    import importlib
-    mods = {}
-    for name in ["danzero.encoding.tokenizer", "danzero.encoding.encoder",
-                 "danzero.encoding.encoder_v1"]:
-        try:
-            m = importlib.import_module(name)
-            d = {}
-            for k, v in vars(m).items():
-                if k.startswith("__"):
-                    continue
-                try:
-                    json.dumps(v)
-                    d[k] = v
-                except Exception:
-                    d[k] = repr(v)[:300]
-            mods[name] = d
-        except Exception as e:
-            mods[name] = "ERR " + str(e)
-    return mods
-
-@step("dump_model_modules")
-def _():
-    import importlib
-    out = {}
-    for name in ["danzero.model.transformer", "danzero.model.network",
-                 "danzero.eval.agents", "danzero.eval.evaluator",
-                 "danzero.engine.game", "danzero.engine.tribute"]:
-        try:
-            m = importlib.import_module(name)
-            out[name] = {k: (repr(v)[:300]) for k, v in vars(m).items()
-                         if not k.startswith("__") and not callable(v)}
-        except Exception as e:
-            out[name] = "ERR " + str(e)
-    return out
-
-@step("get_encoder_introspect")
-def _():
-    from danzero.encoding import get_encoder
-    out = {}
-    for rep in ["v0", "v3", "v1t", "transformer", "raw"]:
-        try:
-            enc = get_encoder(rep)
-            info = {"type": str(type(enc)),
-                    "attrs": [a for a in dir(enc) if not a.startswith("_")]}
-            for a in info["attrs"]:
-                try:
-                    v = getattr(enc, a)
-                    if not callable(v):
-                        info[a] = repr(v)[:500]
-                except Exception:
-                    pass
-            out[rep] = info
-        except Exception as e:
-            out[rep] = "ERR " + str(e)
-    return out
-
-@step("engine_roundtrip_behavior")
-def _():
-    from danzero.engine.game import GuanDanRound
-    from danzero.encoding import get_encoder
-    encs = {}
-    for rep in ["v1t", "v3"]:
-        try:
-            encs[rep] = get_encoder(rep)
-        except Exception:
-            pass
-    rows = []
-    for seed in [1, 2, 3]:
-        rnd = None
-        try:
-            rnd = GuanDanRound(seed=seed)
-        except Exception:
-            try:
-                rnd = GuanDanRound()
-            except Exception as e:
-                rows.append({"seed": seed, "ctor_err": str(e)})
-                continue
-        for rep, enc in encs.items():
-            try:
-                obs = rnd.observation(0) if hasattr(rnd, "observation") else None
-                if obs is None:
-                    break
-                if hasattr(enc, "encode"):
-                    r = enc.encode(obs)
-                elif hasattr(enc, "encode_batch"):
-                    r = enc.encode_batch([obs])[0]
-                else:
-                    r = "no-encode-method"
-                rows.append({"seed": seed, "rep": rep, "result": repr(r)[:2000]})
-            except Exception as e:
-                rows.append({"seed": seed, "rep": rep, "err": str(e)})
-    BEHAVIOR.extend(rows)
-    return rows[:10]
-
-@step("agents_create_and_play")
-def _():
-    import glob
-    cks = glob.glob("ckpts/DanLM_v1/*.pt") + glob.glob("ckpts/DanZero_v3_rep_v1t/*.onnx")
-    if not cks:
-        return "no checkpoints in cwd"
-    from danzero.eval.agents import create_agent
-    agent = create_agent(cks[0], "cpu")
-    info = {"agent": str(type(agent)),
-            "attrs": [a for a in dir(agent) if not a.startswith("_")]}
+def _jsonable(x, depth=0):
     try:
-        from danzero.eval.evaluator import evaluate
-        res = evaluate(agent_a=cks[0], agent_b="rule", games=2, device="cpu")
-        info["evaluate_result"] = str(res)[:500]
-    except Exception as e:
-        info["evaluate_err"] = str(e)
-    return info
+        import numpy as np
+        if isinstance(x, np.ndarray):
+            return {"__ndarray__": x.shape, "data": x.flatten()[:200].tolist()}
+    except Exception:
+        pass
+    if depth > 3:
+        return repr(x)[:300]
+    if isinstance(x, (int, float, bool, str)) or x is None:
+        return x
+    if isinstance(x, (list, tuple)):
+        return [_jsonable(v, depth + 1) for v in x[:50]]
+    if isinstance(x, dict):
+        return {str(k)[:40]: _jsonable(v, depth + 1) for k, v in list(x.items())[:40]}
+    return repr(x)[:300]
 
-OUT = "/tmp/probe_report.json"
-with open(OUT, "w") as f:
-    json.dump(REPORT, f, ensure_ascii=False, indent=1, default=str)
-with open("/tmp/behavior.jsonl", "w") as f:
-    for row in BEHAVIOR:
-        f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-
-print("DONE ok:" + str(len(REPORT["ok"])) + " fail:" + str(len(REPORT["fail"])))
-print("=== REPORT_BEGIN (printed for log capture) ===")
+print("=== 0. API 签名侦查 ===")
 try:
-    print(json.dumps(REPORT, ensure_ascii=False, default=str)[:24000])
+    from danzero.eval.evaluator import evaluate
+    print("evaluate.__doc__:", repr(evaluate.__doc__)[:400])
 except Exception as e:
-    print("report print err: " + str(e))
-print("=== REPORT_END ===")
+    print("evaluate doc err:", e)
+
+try:
+    from danzero.eval.agents import create_agent
+    cks = glob.glob("ckpts/DanLM_v1/*.pt")
+    print("checkpoints:", cks)
+    agent = create_agent(cks[0], "cpu")
+    print("agent type:", type(agent))
+    for m in ["get_q_values", "select_play", "notify_start", "observe_action",
+              "notify_tribute", "select_tribute_give", "select_tribute_back", "reset"]:
+        f = getattr(agent, m, None)
+        print(f"{m}.__doc__:", repr(getattr(f, "__doc__", None))[:300])
+except Exception as e:
+    print("agent introspect err:", e)
+    traceback.print_exc()
+
+print()
+print("=== 1. 录音模式：wrap 关键方法 ===")
+try:
+    from danzero.eval.agents import create_agent
+    agent = create_agent(glob.glob("ckpts/DanLM_v1/*.pt")[0], "cpu")
+
+    def wrap_method(obj, name):
+        orig = getattr(obj, name)
+        def recorder(*a, **kw):
+            rec = {"method": name,
+                   "args": _jsonable(list(a)),
+                   "kwargs": _jsonable(dict(kw))}
+            try:
+                out = orig(*a, **kw)
+                rec["output"] = _jsonable(out)
+            except Exception as e:
+                rec["output_err"] = str(e)[:200]
+                raise
+            finally:
+                RECORDS.append(rec)
+                if len(RECORDS) <= 400:
+                    print("[rec]", name, "args0:", str(rec["args"])[:150])
+            return out
+        try:
+            setattr(obj, name, recorder)
+        except Exception as e:
+            print(f"wrap {name} fail: {e}")
+
+    for m in ["get_q_values", "get_tribute_back_q_values", "get_tribute_give_q_values",
+              "notify_start", "notify_tribute", "observe_action", "select_play"]:
+        wrap_method(agent, m)
+except Exception as e:
+    print("wrap err:", e)
+    traceback.print_exc()
+
+print()
+print("=== 2. 跑真实对局（正确参数名探测）===")
+try:
+    from danzero.eval.agents import create_agent
+    from danzero.eval.evaluator import evaluate
+    import inspect
+    try:
+        sig = str(inspect.signature(evaluate))
+        print("evaluate signature:", sig)
+    except Exception as e:
+        print("signature err:", e)
+    ck = glob.glob("ckpts/DanLM_v1/*.pt")[0]
+    done = False
+    for kw in [{"num_games": 1}, {"games": 1}, {"n_games": 1}, {}]:
+        try:
+            print("trying evaluate kwargs:", kw)
+            res = evaluate(agent_a=ck, agent_b="random", device="cpu", **kw)
+            print("evaluate ok:", str(res)[:300])
+            done = True
+            break
+        except Exception as e:
+            print("  err:", str(e)[:150])
+    if not done:
+        try:
+            res = evaluate(ck, "random")
+            print("evaluate positional ok:", str(res)[:300])
+        except Exception as e:
+            print("positional err:", str(e)[:200])
+except Exception as e:
+    print("evaluate err:", e)
+    traceback.print_exc()
+
+print()
+print("=== 3. GuanDanRound 构造侦查 ===")
+try:
+    from danzero.engine.game import GuanDanRound
+    print("GuanDanRound.__init__.__doc__:", repr(GuanDanRound.__init__.__doc__)[:400])
+    import inspect
+    try:
+        print("sig:", inspect.signature(GuanDanRound.__init__))
+    except Exception as e:
+        print("sig err:", e)
+except Exception as e:
+    print("round err:", e)
+
+print()
+print("=== RECORDS_BEGIN ===")
+try:
+    print(json.dumps(RECORDS[:120], ensure_ascii=False, default=str)[:24000])
+except Exception as e:
+    print("print err:", e)
+print("=== RECORDS_END ===")
+print("total records:", len(RECORDS))
+with open("/tmp/probe3_records.json", "w") as f:
+    json.dump(RECORDS, f, ensure_ascii=False, default=str)
+print("saved /tmp/probe3_records.json")
