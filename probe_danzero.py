@@ -136,7 +136,9 @@ if act is not None:
                     if lg is not None:
                         break
                 a2 = agent.select_play(o, rnd)
-                rec("turn", seat=cur, action=a2, hand=o.hand, legal_n=(o.legal_plays.shape[0] if hasattr(o.legal_plays, "shape") else None), lead=o.lead_play, last=o.last_action, last_tm=o.last_teammate_action, is_leading=o.is_leading)
+                lp = o.legal_plays
+                chosen = lp[int(a2)] if hasattr(lp, "shape") and int(a2) < lp.shape[0] else None
+                rec("turn", seat=cur, action=a2, hand=o.hand, legal_n=(lp.shape[0] if hasattr(lp, "shape") else None), lead=o.lead_play, last=o.last_action, last_tm=o.last_teammate_action, is_leading=o.is_leading, chosen_feat=chosen)
                 rnd.step(a2)
                 try:
                     agent.observe_action(cur, a2, 2)
@@ -147,8 +149,8 @@ if act is not None:
                         pass
                 cur = (cur + 1) % 4
                 steps += 1
-                if rnd.done():
-                    rec("finish", steps=steps, order=rnd.finish_order(), rewards=rnd.rewards())
+                if rnd.done:
+                    rec("finish", steps=steps, order=str(rnd.finish_order), rewards=str(rnd.rewards))
                     break
             except Exception as e:
                 rec("drive_err", err=str(e)[:150])
