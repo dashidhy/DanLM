@@ -135,13 +135,16 @@ if act is not None:
                     lg = getattr(o, nm, None)
                     if lg is not None:
                         break
-                a2 = agent.select_play(o, lg) if lg is not None else agent.select_play(o)
-                rec("turn", seat=cur, action=a2)
+                a2 = agent.select_play(o, rnd)
+                rec("turn", seat=cur, action=a2, hand=o.hand, legal_n=(o.legal_plays.shape[0] if hasattr(o.legal_plays, "shape") else None), lead=o.lead_play, last=o.last_action, last_tm=o.last_teammate_action, is_leading=o.is_leading)
                 rnd.step(a2)
                 try:
-                    agent.observe_action(cur, a2)
+                    agent.observe_action(cur, a2, 2)
                 except Exception:
-                    pass
+                    try:
+                        agent.observe_action(cur, a2)
+                    except Exception:
+                        pass
                 cur = (cur + 1) % 4
                 steps += 1
                 if rnd.done():
