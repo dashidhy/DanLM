@@ -17,6 +17,7 @@ jobs:
         with:
           name: danzero-probe
           path: |
+            /tmp/probe8.json
             /tmp/probe_report.json
             /tmp/behavior.jsonl
           if-no-files-found: warn
