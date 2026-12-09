@@ -19,9 +19,9 @@ def _jsonable(x, depth=0):
         return {str(k)[:40]: _jsonable(v, depth + 1) for k, v in list(x.items())[:40]}
     return repr(x)[:200]
 
-def rec(name, **kv):
-    RECORDS.append({"m": name, **{k: _jsonable(v) for k, v in kv.items()}})
-    print("[rec]", name)
+def rec(tag, **kv):
+    RECORDS.append({"m": tag, **{k: _jsonable(v) for k, v in kv.items()}})
+    print("[rec]", tag)
 
 def try_all(fn, combos, label):
     for combo in combos:
@@ -91,7 +91,7 @@ for name in ["legal_plays", "legal_actions", "actions", "legal", "plays"]:
     v = getattr(obs0, name, None)
     if v is not None:
         legal = v
-        rec("legal_found", name=name, n=(len(v) if hasattr(v, "__len__") else None))
+        rec("legal_found", field=name, n=(len(v) if hasattr(v, "__len__") else None))
         if hasattr(v, "__len__") and len(v) > 0:
             rec("legal0", item=v[0])
         break
