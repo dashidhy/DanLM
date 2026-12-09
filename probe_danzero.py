@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""DanZero .so 探针 — 在 macOS(arm64) + Python3.12 上运行，导出编码黑盒的全部内容。
-
-策略三层（能拿多少拿多少，每步独立容错）：
-  1. vars(module) dump：Cython 模块级常量（vocab 表等）import 后可直接读
-  2. 对象自省：get_encoder 各 rep 的属性/方法
-  3. 行为对拍：真实牌局 encode → (tokens, feats) 样本记录
-输出：/tmp/probe_report.json + /tmp/behavior.jsonl（由 workflow 上传为 artifact）
-"""
+"""DanZero .so 探针 — macOS(arm64) + Python3.12。v2：修语法 + 报告打印到日志。"""
 
 import json, os, sys, traceback
 
@@ -18,12 +11,11 @@ def step(name):
         try:
             REPORT["steps"][name] = fn() or "ok"
             REPORT["ok"].append(name)
-            print(f"[ok] {name}")
+            print("[ok] " + name)
         except Exception as e:
             REPORT["fail"].append(name)
-            REPORT["steps"][name] = f"ERR {e}
-{traceback.format_exc()[-800:]}"
-            print(f"[ERR] {name}: {e}")
+            REPORT["steps"][name] = "ERR " + str(e) + " | " + traceback.format_exc()[-600:]
+            print("[ERR] " + name + ": " + str(e))
     return deco
 
 BEHAVIOR = []
@@ -36,7 +28,7 @@ def _():
 @step("import_danzero_encoding")
 def _():
     import danzero.encoding as enc
-    return list(vars(enc).keys())[:60]
+    return sorted(list(vars(enc).keys()))[:60]
 
 @step("dump_tokenizer_module")
 def _():
@@ -51,14 +43,13 @@ def _():
                 if k.startswith("__"):
                     continue
                 try:
-                    json.dumps(v)  # 可序列化的才导出
+                    json.dumps(v)
                     d[k] = v
                 except Exception:
-                    d[k] = repr(v)[:200]
+                    d[k] = repr(v)[:300]
             mods[name] = d
         except Exception as e:
-            mods[name] = f"ERR {e}"
-    # 无论如何单独尝试常见 vocab 属性的 repr
+            mods[name] = "ERR " + str(e)
     return mods
 
 @step("dump_model_modules")
@@ -73,7 +64,7 @@ def _():
             out[name] = {k: (repr(v)[:300]) for k, v in vars(m).items()
                          if not k.startswith("__") and not callable(v)}
         except Exception as e:
-            out[name] = f"ERR {e}"
+            out[name] = "ERR " + str(e)
     return out
 
 @step("get_encoder_introspect")
@@ -83,7 +74,8 @@ def _():
     for rep in ["v0", "v3", "v1t", "transformer", "raw"]:
         try:
             enc = get_encoder(rep)
-            info = {"type": str(type(enc)), "attrs": [a for a in dir(enc) if not a.startswith("_")]}
+            info = {"type": str(type(enc)),
+                    "attrs": [a for a in dir(enc) if not a.startswith("_")]}
             for a in info["attrs"]:
                 try:
                     v = getattr(enc, a)
@@ -93,12 +85,11 @@ def _():
                     pass
             out[rep] = info
         except Exception as e:
-            out[rep] = f"ERR {e}"
+            out[rep] = "ERR " + str(e)
     return out
 
 @step("engine_roundtrip_behavior")
 def _():
-    """最有价值的一步：真实引擎跑牌局，记录每步 encode 输出。"""
     from danzero.engine.game import GuanDanRound
     from danzero.encoding import get_encoder
     encs = {}
@@ -109,16 +100,15 @@ def _():
             pass
     rows = []
     for seed in [1, 2, 3]:
-        rnd = GuanDanRound.__new__(GuanDanRound)  # 可能需要构造参数，包错
+        rnd = None
         try:
             rnd = GuanDanRound(seed=seed)
         except Exception:
             try:
                 rnd = GuanDanRound()
             except Exception as e:
-                rows.append({"seed": seed, "err": str(e)})
+                rows.append({"seed": seed, "ctor_err": str(e)})
                 continue
-        # 逐步生成 + encode（API 名不确定，尽量试）
         for rep, enc in encs.items():
             try:
                 obs = rnd.observation(0) if hasattr(rnd, "observation") else None
@@ -138,15 +128,14 @@ def _():
 
 @step("agents_create_and_play")
 def _():
-    """终极目标：dansformer 真推理。create_agent + 打一局记录全部决策输入输出。"""
     import glob
     cks = glob.glob("ckpts/DanLM_v1/*.pt") + glob.glob("ckpts/DanZero_v3_rep_v1t/*.onnx")
     if not cks:
-        return "no checkpoints in cwd (run from repo root)"
+        return "no checkpoints in cwd"
     from danzero.eval.agents import create_agent
     agent = create_agent(cks[0], "cpu")
-    info = {"agent": str(type(agent)), "attrs": [a for a in dir(agent) if not a.startswith("_")]}
-    # 跟 rule agent 打几局（evaluate API）
+    info = {"agent": str(type(agent)),
+            "attrs": [a for a in dir(agent) if not a.startswith("_")]}
     try:
         from danzero.eval.evaluator import evaluate
         res = evaluate(agent_a=cks[0], agent_b="rule", games=2, device="cpu")
@@ -155,10 +144,17 @@ def _():
         info["evaluate_err"] = str(e)
     return info
 
-with open("/tmp/probe_report.json", "w") as f:
+OUT = "/tmp/probe_report.json"
+with open(OUT, "w") as f:
     json.dump(REPORT, f, ensure_ascii=False, indent=1, default=str)
 with open("/tmp/behavior.jsonl", "w") as f:
     for row in BEHAVIOR:
-        f.write(json.dumps(row, ensure_ascii=False, default=str) + "
-")
-print("DONE ok:", len(REPORT["ok"]), "fail:", len(REPORT["fail"]))
+        f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+
+print("DONE ok:" + str(len(REPORT["ok"])) + " fail:" + str(len(REPORT["fail"])))
+print("=== REPORT_BEGIN (printed for log capture) ===")
+try:
+    print(json.dumps(REPORT, ensure_ascii=False, default=str)[:24000])
+except Exception as e:
+    print("report print err: " + str(e))
+print("=== REPORT_END ===")
