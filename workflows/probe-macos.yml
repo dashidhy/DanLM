@@ -1,0 +1,22 @@
+name: Probe danzero on macOS
+on:
+  workflow_dispatch: {}
+
+jobs:
+  probe:
+    runs-on: macos-latest   # Apple Silicon arm64，与 .so 架构匹配
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy torch --quiet
+      - run: python probe_danzero.py
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: danzero-probe
+          path: |
+            /tmp/probe_report.json
+            /tmp/behavior.jsonl
+          if-no-files-found: warn
