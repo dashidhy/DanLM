@@ -4,7 +4,7 @@ on:
 
 jobs:
   probe:
-    runs-on: macos-latest   # Apple Silicon arm64，与 .so 架构匹配
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,5 +17,5 @@ jobs:
         with:
           name: danzero-probe
           path: |
-            /tmp/probe10.json
+            /tmp/probe11.json
           if-no-files-found: warn
