@@ -16,11 +16,12 @@
   牌串 H2..DA/SB/HR 与 DanLM CARD_INT_TO_STR 完全一致
   rank 字符 '2'..'A'；王为 'B'（按牌面区分 SB=13/HR=14）
 
-已知边界（v1）：
-  - 进贡/还贡 token 未复刻（多局第2局起上下文略有缺失）
-  - <Finished> 事件未复刻（有人出完时）
-  - 接风 FLAG_WIND(90) 未复刻
-  - 三 pass 圈终 <sub>(89) 已复刻；若因出完导致 fewer-pass 圈终，暂按 3-pass 规则
+上下文编码（探针 v10/v11/v12 实锤，全量 bit-exact）：
+  - 相对座位视角：决策者恒 P0，其余 rel=(seat-my_seat)%4（非0座位协作的关键）
+  - 出完 <Finished>(70)、接风 FLAG_WIND(90)、圈终 <sub>(89) 已复刻
+  - 圈终 pass 阈值=存活人数-(最大动作者存活?1:0)，动态而非固定3
+  - 进贡/还贡 token 已复刻：GIVE=[86,88,P_giver,card]，BACK=[87,P_recv,P_giver,card]
+  - 牌序：三带二三条在前；顺子/连对/钢板按声明rank+百搭补缺；其余物理rank
 """
 from __future__ import annotations
 
@@ -105,6 +106,17 @@ class DanLMBrain:
             level = RANK_CHAR_TO_IDX.get(str(msg.get("curRank", "2")), 0)
             with self.lock:
                 self.tokenizers[key] = DanTokenizer(level, int(seat))
+        elif stage == "tribute" and mtype == "notify":
+            recs = msg.get("records", [])
+            with self.lock:
+                tk = self.tokenizers.get(key)
+                if tk is None:
+                    return
+                try:
+                    records = [(int(r["giver"]), int(r["receiver"]), CARD_STR_TO_INT[r["card"]]) for r in recs]
+                    tk.observe_tribute(records)
+                except Exception as e:
+                    logger.warning("observe_tribute failed: %s", e)
         elif stage == "play" and mtype == "notify":
             cur = msg.get("curAction")
             if cur is None:
@@ -114,7 +126,7 @@ class DanLMBrain:
                 if tk is None:
                     return
                 cards, pt, key_rank = action_to_play(cur)
-                tk.observe_play(int(msg.get("curPos", 0)), cards, pt, key_rank)
+                tk.observe_play(int(msg.get("curPos", 0)), cards, pt, key_rank, rest=msg.get("rest"))
         elif stage in ("episodeOver", "gameOver") and mtype == "notify":
             with self.lock:
                 self.tokenizers.pop(key, None)

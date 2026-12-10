@@ -90,6 +90,43 @@ def order_of_rank(r: int, level: int) -> int:
     return r if r < level else r - 1
 
 
+def order_play_cards(cards, ptype, key_rank, level):
+    """探针v11实锤的出牌牌序（token 流用）。
+
+    - 三带二(4)：三条(key_rank)在前按花色，对子在后。
+    - 顺子(7)/连对(5)/钢板(6)：按序列位置(声明rank)排，百搭补缺位。
+    - 其余(单/对/三/炸弹)：物理(rank,suit)升序。
+    """
+    if ptype == 4:
+        main = sorted([c for c in cards if card_rank(c) == key_rank], key=card_suit)
+        side = order_cards([c for c in cards if card_rank(c) != key_rank])
+        return main + side
+    if ptype in (5, 6, 7):
+        seqs = {5: TUBE_SEQS, 6: PLATE_SEQS, 7: STRAIGHT_SEQS}[ptype]
+        gsize = {5: 2, 6: 3, 7: 1}[ptype]
+        seq = next((s for s in seqs if s[-1] == key_rank), None)
+        if seq is None:
+            return order_cards(cards)
+        naturals = [c for c in cards if not is_wildcard(c, level)]
+        wilds = order_cards([c for c in cards if is_wildcard(c, level)])
+        byrank = {}
+        for c in naturals:
+            byrank.setdefault(card_rank(c), []).append(c)
+        for r in byrank:
+            byrank[r].sort(key=card_suit)
+        wi = 0
+        out = []
+        for r in seq:
+            nat = byrank.get(r, [])
+            out.extend(nat)
+            for _ in range(max(0, gsize - len(nat))):
+                if wi < len(wilds):
+                    out.append(wilds[wi]); wi += 1
+        out.extend(wilds[wi:])
+        return out
+    return order_cards(cards)
+
+
 # ---------------- 特征（80 维动作行 + 134 拼接） ----------------
 FEAT_DIM = 80
 
@@ -149,39 +186,87 @@ class DanTokenizer:
         self.my_seat = my_seat
         self.toks = [RANK_OFFSET + level]
         self._pass_streak = 0
+        # 方案3（探针v10实锤）：rest 跟踪 + 出完FIN + 接风WIND + 动态圈终阈值
+        self.rest = [27, 27, 27, 27]
+        self.max_player = None
+        self.finished = set()
 
     def _emit_play(self, ptype, key_rank, cards):
         self.toks.append(PTYPE_OFFSET + ptype)
         if ptype != 0:
             self.toks.append(RANK_OFFSET + key_rank)
-            for c in order_cards(cards):
+            for c in order_play_cards(cards, ptype, key_rank, self.level):
                 self.toks.append(CARD_OFFSET + c)
 
-    def observe_play(self, seat: int, cards, ptype: int, key_rank: int):
-        """一手牌（含 pass: cards=[], ptype=0）。"""
-        self.toks.append(PLAYER_OFFSET + (seat % 4))
+    def observe_play(self, seat: int, cards, ptype: int, key_rank: int, rest=None):
+        """一手牌（含 pass: cards=[], ptype=0）。rest=各家剩牌（notify 提供）。
+
+        探针v10实锤：
+        - 出完：rest[seat]==0 → 追加 [P_seat, FINISHED(70)]
+        - 圈终阈值=存活人数-(最大动作者存活?1:0)；达阈值时最大动作者已出完→WIND(90)否则SUB(89)
+        """
+        seat = seat % 4
+        rel = (seat - self.my_seat) % 4   # 探针v11实锤：相对座位视角，决策者恒P0
+        self.toks.append(PLAYER_OFFSET + rel)
         self._emit_play(ptype, key_rank, cards)
+        if rest is not None:
+            self.rest = [int(r) for r in rest]
         if ptype == 0:
             self._pass_streak += 1
-            if self._pass_streak >= 3:
-                self.toks.append(FLAG_SUB)
+            active = sum(1 for r in self.rest if r > 0)
+            max_active = self.max_player is not None and self.rest[self.max_player] > 0
+            threshold = active - (1 if max_active else 0)
+            if self._pass_streak >= max(threshold, 1):
+                if self.max_player is not None and self.rest[self.max_player] == 0:
+                    self.toks.append(FLAG_WIND)
+                else:
+                    self.toks.append(FLAG_SUB)
                 self._pass_streak = 0
         else:
             self._pass_streak = 0
+            self.max_player = seat
+            if rest is not None and self.rest[seat] == 0 and seat not in self.finished:
+                self.finished.add(seat)
+                self.toks.append(PLAYER_OFFSET + rel)
+                self.toks.append(PTYPE_FINISHED)
 
     def observe_finished(self, seat: int):
-        """玩家出完（无探针样本，按 token 表推测：[P, <Finished>]）。⚠️ 待验证。"""
-        self.toks.append(PLAYER_OFFSET + (seat % 4))
+        """玩家出完：[P_seat, <Finished>(70)]。探针v10已实锤。"""
+        self.toks.append(PLAYER_OFFSET + ((seat - self.my_seat) % 4))
         self.toks.append(PTYPE_FINISHED)
 
+    def observe_tribute(self, records):
+        """进贡/还贡 token（探针v12实锤）。records=[(giver,receiver,card),...]，
+        前半 give 后半 back。相对座位。
+        GIVE = [TRI_GIVE(86), TRI_OPPO(88), P_giver, card]
+        BACK = [TRI_BACK(87), P_receiver, P_giver, card]
+        """
+        n = len(records) // 2
+        for i, (giver, receiver, card) in enumerate(records):
+            grel = (giver - self.my_seat) % 4
+            if i < n:  # give
+                self.toks.append(TRI_GIVE)
+                self.toks.append(TRI_OPPO)
+                self.toks.append(PLAYER_OFFSET + grel)
+                self.toks.append(CARD_OFFSET + card)
+            else:  # back
+                rrel = (receiver - self.my_seat) % 4
+                self.toks.append(TRI_BACK)
+                self.toks.append(PLAYER_OFFSET + rrel)
+                self.toks.append(PLAYER_OFFSET + grel)
+                self.toks.append(CARD_OFFSET + card)
+
     def decision_tokens(self) -> list:
-        """select_play 用：事件流 + [P_my_seat]。"""
-        return self.toks + [PLAYER_OFFSET + (self.my_seat % 4)]
+        """select_play 用：事件流 + [P0]（相对视角，决策者恒P0，探针v11实锤）。"""
+        return self.toks + [PLAYER_OFFSET + 0]
 
     def reset(self, level: int, my_seat: int):
         self.level, self.my_seat = level, my_seat
         self.toks = [RANK_OFFSET + level]
         self._pass_streak = 0
+        self.rest = [27, 27, 27, 27]
+        self.max_player = None
+        self.finished = set()
 
 
 # ---------------- 兼容旧接口 ----------------

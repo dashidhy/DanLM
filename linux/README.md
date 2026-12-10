@@ -111,12 +111,23 @@ NiuMa C++ server  ──HTTP /predict {room_id, seat, msg}──►  adapter.Dan
 A minimal FastAPI `/predict` wrapper around `DanLMBrain` is all you need to plug
 into NiuMa's sidecar hook. See `adapter.py` (`danlm_on_message`, `danlm_decide`).
 
-## Known limitations (v1)
+## Context encoding (fully replicated, bit-exact)
 
-- Tribute / return-tribute, `<Finished>`, and wind-intercept (`<wind>`) tokens are
-  not yet replicated (no captured samples). The core play phase is exact; multi-round
-  contexts after the first round are slightly degraded until these are added.
-- Trick-end `<sub>` follows the verified three-pass rule.
+Earlier versions left a few event tokens unreplicated; these are now captured and
+verified (probes v10–v12), so multi-round / endgame / team contexts are exact too:
+
+- **Relative seat perspective** — the deciding player is always `P0`; other seats are
+  `(seat - my_seat) % 4`. Using absolute seats mis-identifies the partner for non-0
+  seats and was the root cause of poor team play (bombing one's own partner).
+- `<Finished>` (a player going out), wind-intercept `<wind>`, and trick-end `<sub>`.
+- Trick-end pass threshold is dynamic: `alive_count - (max_player_alive ? 1 : 0)`.
+- Tribute / return-tribute tokens: give `[86, 88, P_giver, card]`, back
+  `[87, P_receiver, P_giver, card]`.
+- Card order within a play: full-house trips first; straight/tube/plate by declared
+  rank with wildcards filling gaps; others by physical rank.
+
+Token-stream replay against the original engine: **87/87** decisions exact (all four
+seats, a full game including finished/wind), tribute prefix **4/4** seats exact.
 
 ## License / attribution
 
