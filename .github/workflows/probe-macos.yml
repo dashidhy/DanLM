@@ -17,5 +17,5 @@ jobs:
         with:
           name: danzero-probe
           path: |
-            /tmp/probe9.json
+            /tmp/probe10.json
           if-no-files-found: warn
