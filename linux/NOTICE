@@ -4,7 +4,7 @@ DanLM on Linux — community inference reproduction
 This directory is an independent, clean-room community reproduction of the
 DanLM `dansformer_v1` inference path (network + tokenizer + feature encoder +
 Guandan move rules), enabling Linux inference without the original macOS/arm64
-`danzero` `.so` binaries, plus a bridge to the open-source NiuMa game platform.
+`danzero` `.so` binaries.
 
 It is NOT an official DanLM release. All credit for the model, training method,
 and original engine belongs to the DanLM authors (https://github.com/dashidhy/DanLM).

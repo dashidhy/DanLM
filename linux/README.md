@@ -1,9 +1,7 @@
-# DanLM on Linux — community inference reproduction + NiuMa integration
+# DanLM on Linux — community inference reproduction
 
 Run the **DanLM `dansformer_v1`** Guandan (掼蛋) RL model on **Linux**, without the
-original macOS/arm64 `danzero` `.so` binaries — and bridge it into the open-source
-[NiuMa](https://github.com/niuma-wj/server) card-game platform so real humans can
-play against it in a browser.
+original macOS/arm64 `danzero` `.so` binaries.
 
 > **Community reproduction, not official.** This is an independent, clean-room
 > PyTorch reimplementation of the inference path, built to interoperate with the
@@ -17,30 +15,31 @@ play against it in a browser.
 The original repo ships the `danzero` engine/encoding as **macOS / Python-3.12
 `.so`** files. They cannot be imported on Linux at all (ABI tag mismatch), and no
 Linux build or encoding source is provided. That blocks anyone who wants to serve
-the model from a Linux box or wire it into a self-hosted game server.
+the model from a Linux box for research or evaluation.
 
 This package reconstructs the **inference path only** (network + tokenizer +
-feature encoder + move rules) in pure Python, so:
+feature encoder + move rules) in pure Python:
 
 ```
 original:  macOS .so  ──►  model inference
 this repo: Linux PyTorch ──►  same model, same decisions
 ```
 
-## Validation (bit-exact against the original engine)
+## Validation (agreement within tolerance)
 
 The reproduction was verified against activations and decisions captured from the
-original engine on its native platform:
+original engine on its native platform. Q-values **agree within a stated tolerance**
+(float32 rounding noise) — this is not a bit-exact claim:
 
 | Check | Result |
 |---|---|
-| Per-decision Q-values (60 recorded decisions) | **60/60**, max abs diff `4.4e-6` (rounding noise) |
-| Token stream reproduction | **60/60** exact |
-| Feature protocol round-trip (2242 candidate rows) | **2242/2242** exact |
-| Full local pipeline → chosen action | **60/60** |
+| Per-decision Q-values (63 recorded decisions) | **63/63** agree, max abs diff `3.6e-6` (tolerance `1e-4`) |
+| Selected action (argmax) | **63/63** match |
+| Token streams (ordering, tribute, finished/wind) | exact on all recorded fixtures |
+| Complete legal candidate sets (7 hands) | exact feature-row match |
 
-In other words: given the same game state, this code picks the **same action** as
-the original `dansformer_v1` agent.
+Reproducible regression fixtures live in [`tests/`](tests/) (captured reference truth;
+no original engine needed to run them). See [`tests/README.md`](tests/README.md).
 
 ## What's inside
 
@@ -52,20 +51,28 @@ danlm/
                (the event → token-stream state machine).
   combos.py    Guandan move enumeration + comparison rules (wildcard = heart
                level card; bomb tiers; straights/tubes/plates).
-adapter.py     OpenGuanDan / NiuMa protocol bridge: turns the C++ server's
-               /predict messages into DanLM inputs and returns an action index.
 examples/
   selfplay.py  Four DanLM agents play a full game (no server needed).
+tests/         Reference-truth regression fixtures + runners.
 ```
 
-### Encoding spec (recovered)
+### Encoding spec
 
 - **134-dim feature** = `[ hand 54 | action 80 ]`
 - **80-dim action row** = `[ card-count 54 | play-type one-hot 11 | key-rank one-hot 15 ]`
+  (pass and joker bomb have an all-zero rank suffix).
 - **Token stream** = `[level_rank]` then per event `[player, play_type, key_rank, card_tokens…]`
-  (cards sorted by physical rank then suit); pass = `[player, <Pass>]`; three
-  consecutive passes end a trick (`<sub>`); the deciding seat's marker is appended
-  at inference time.
+  (relative seat perspective — the deciding player is always `P0`); pass = `[player, <Pass>]`;
+  trick-end `<sub>` / wind-intercept `<wind>` use a dynamic pass threshold; the deciding
+  seat's marker is appended at inference time.
+- **Card order within a play**: singles/pairs/triples/ordinary bombs by physical card ID
+  (suit-major); full houses allocate wildcards to the triple/pair by declared role, naturals
+  before wildcards within each group; straights/tubes/plates/straight flushes by declared
+  sequence position (including ace-low `A2345`), wildcards filling gaps; joker bomb has no
+  rank token.
+- **Tribute**: single give `[86, P_receiver, P_giver, card]`; double give
+  `[86, 88, P_giver, card]`; return `[87, P_receiver, P_giver, card]`; anti-tribute uses
+  self-directed sentinel records (`card=-1` → red-joker token), no return.
 - Play types: `pass, single, double, triple, fullhouse, tube(连对), plate(钢板),
   straight, normalbomb, flushbomb, jokerbomb`.
 
@@ -83,51 +90,18 @@ python -m danlm.model "$DANLM_CKPT"
 
 # 3) Watch four DanLM agents play a full game:
 python examples/selfplay.py
+
+# 4) Run the regression fixtures (no checkpoint needed for the token/candidate tests):
+python tests/test_reference.py
 ```
 
-## Integrating with NiuMa (self-hosted online play)
+## Known limitations
 
-The NiuMa C++ server already emits the OpenGuanDan protocol and can call an AI
-"sidecar" over HTTP for each decision. `adapter.py` is that sidecar's brain:
-
-```
-NiuMa C++ server  ──HTTP /predict {room_id, seat, msg}──►  adapter.DanLMBrain
-   (authoritative actionList, handCards, curRank,             │
-    play notifications)                                      ▼
-                                            DanTokenizer + features + model
-                                                             │
-   ◄──────────────────  {"actIndex": N}  ───────────────────┘
-```
-
-- The server's `actionList` is the **authoritative legal candidate set** (index 0
-  is always PASS), so the adapter does not re-enumerate moves — it encodes the
-  server's candidates and lets the model rank them.
-- `DanLMBrain` keeps one `DanTokenizer` per `(room_id, seat)`, fed by the server's
-  `beginning` / `play` notifications.
-- Protocol type mapping (`Single→single`, `ThreePair→tube`, `TwoTrips→plate`,
-  `Bomb→normalbomb`/`jokerbomb` by cards, `StraightFlush→flushbomb`, …) is in
-  `adapter.py`.
-
-A minimal FastAPI `/predict` wrapper around `DanLMBrain` is all you need to plug
-into NiuMa's sidecar hook. See `adapter.py` (`danlm_on_message`, `danlm_decide`).
-
-## Context encoding (fully replicated, bit-exact)
-
-Earlier versions left a few event tokens unreplicated; these are now captured and
-verified (probes v10–v12), so multi-round / endgame / team contexts are exact too:
-
-- **Relative seat perspective** — the deciding player is always `P0`; other seats are
-  `(seat - my_seat) % 4`. Using absolute seats mis-identifies the partner for non-0
-  seats and was the root cause of poor team play (bombing one's own partner).
-- `<Finished>` (a player going out), wind-intercept `<wind>`, and trick-end `<sub>`.
-- Trick-end pass threshold is dynamic: `alive_count - (max_player_alive ? 1 : 0)`.
-- Tribute / return-tribute tokens: give `[86, 88, P_giver, card]`, back
-  `[87, P_receiver, P_giver, card]`.
-- Card order within a play: full-house trips first; straight/tube/plate by declared
-  rank with wildcards filling gaps; others by physical rank.
-
-Token-stream replay against the original engine: **87/87** decisions exact (all four
-seats, a full game including finished/wind), tribute prefix **4/4** seats exact.
+- Tribute / return-tribute, `<Finished>`, and wind-intercept tokens are replicated and
+  fixture-verified for the play phase and the tribute cases captured so far. The move
+  generator and tokenizer match the reference on all recorded fixtures; broader
+  end-to-end equivalence across every game state is not claimed.
+- This is an inference reproduction, not a training environment.
 
 ## License / attribution
 

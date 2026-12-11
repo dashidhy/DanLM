@@ -6,14 +6,14 @@
 tube=连对 / plate=钢板（与 FableDan 命名相反，探针 CONSECUTIVE_RANK_META 实证）、
 key=自然 rank idx（对拍 18 样本实证，级牌拉高不进 key）。
 
-比较规则（guandan 官方）：
-- 同型同长比 order（级牌拉到 A 上、王最大）
+比较规则（guandan 官方，探针 v13 对齐）：
+- 同型同长比 order（级牌拉到 A 上、王最大）；序列类（顺/连对/钢板/同花顺）
+  用自然顶端 rank 比较，不拉高级牌
 - 炸弹压非炸弹；炸弹档位 4炸<5炸<同花顺<6炸<...<10炸<天王炸
 - 跟牌必须压过 lead 或 pass；首出非 pass 即可
 
-待对拍开关：
-- level_in_straight: 级牌自然牌能否参与顺子/连对/钢板（Botzone 规则存疑）
-- wrap_key: 环绕序列（A2345 等）key 取顶端 rank
+候选集（探针 v13 实锤）：级牌自然牌可进序列；同 rank 不同花色各枚举一行；
+百搭可声明为任意非王 rank（含双百搭组级牌对子做三带二）；全自然同花五张只出同花顺。
 """
 
 from __future__ import annotations
@@ -130,167 +130,154 @@ class HandIndex:
         return cards, [r] * k, wild_used + need
 
 
-def gen_moves(cards, level, lead: Optional[Move] = None,
-              level_in_seq: bool = False) -> List[Move]:
-    """枚举合法动作。
+def _uniq_combos(items, k):
+    """从多重集（含重复 ID）取 k 张的唯一组合（按牌 ID 多重集去重）。"""
+    from itertools import combinations
+    items = sorted(items)
+    seen = set(); out = []
+    for c in combinations(items, k):
+        if c not in seen:
+            seen.add(c); out.append(list(c))
+    return out
 
-    lead=None（首出）→ 全部组合（无 pass）；
-    否则 → pass + 所有压过 lead 的组合。
-    level_in_seq: 顺子/连对/钢板序列是否允许含级牌自然牌（对拍开关）。
+
+def _seq_moves(h, level, wild_id, w, add):
+    """顺子/同花顺/连对/钢板：按声明序列位置枚举自然牌+百搭变体。
+
+    探针 v13 实锤：级牌自然牌可进序列；比较用自然顶端 rank（不拉高）；
+    全自然同花色五张→只出同花顺不出普通顺子；含百搭则两者都出。
+    """
+    from itertools import product
+
+    def nwild(cs):
+        return cs.count(wild_id)
+
+    # 顺子 + 同花顺
+    for seq in STRAIGHT_SEQS:
+        top = seq[-1]
+        opts = []
+        for r in seq:
+            o = list(h.by_rank[r])
+            if w > 0:
+                o.append(wild_id)
+            opts.append(o)
+        for combo in product(*opts):
+            cs = list(combo)
+            if nwild(cs) > w:
+                continue
+            if nwild(cs) == 0 and len(set(card_suit(c) for c in cs)) == 1:
+                continue   # 全自然同花→归同花顺
+            add(STRAIGHT, top, top, cs, list(seq))
+        for s in range(4):
+            opts = []
+            for r in seq:
+                o = list(h.by_suit_rank.get((s, r), []))
+                if w > 0:
+                    o.append(wild_id)
+                opts.append(o)
+            for combo in product(*opts):
+                cs = list(combo)
+                if nwild(cs) > w:
+                    continue
+                add(FLUSHBOMB, top, top, cs, list(seq))
+    # 连对 tube（3 连对）
+    for seq in TUBE_SEQS:
+        top = seq[-1]
+        opts = [_uniq_combos(h.by_rank[r] + h.wilds, 2) for r in seq]
+        if any(not o for o in opts):
+            continue
+        for combo in product(*opts):
+            cs = [c for pair in combo for c in pair]
+            if nwild(cs) > w:
+                continue
+            add(TUBE, top, top, cs, [r for r in seq for _ in range(2)])
+    # 钢板 plate（2 连三）
+    for seq in PLATE_SEQS:
+        top = seq[-1]
+        opts = [_uniq_combos(h.by_rank[r] + h.wilds, 3) for r in seq]
+        if any(not o for o in opts):
+            continue
+        for combo in product(*opts):
+            cs = [c for tri in combo for c in tri]
+            if nwild(cs) > w:
+                continue
+            add(PLATE, top, top, cs, [r for r in seq for _ in range(3)])
+
+
+def gen_moves(cards, level, lead: Optional[Move] = None,
+              level_in_seq: bool = True) -> List[Move]:
+    """枚举合法动作（探针 v13 真值对齐的完整候选集）。
+
+    lead=None（首出）→ 全部组合（无 pass）；否则 → pass + 所有压过 lead 的组合。
+    枚举模型：每个 rank 的可用牌 = 该 rank 自然牌 + 全部百搭（百搭声明为该 rank），
+    取 k 张唯一多重集组合；序列类按位置笛卡尔积。按特征行（牌多重集+牌型+key）去重。
+    level_in_seq 保留仅为兼容，默认 True（级牌自然牌可进序列，参考实现实锤）。
     """
     h = HandIndex(cards, level)
+    wild_id = level          # 红桃级牌 card ID == rank idx
+    w = h.w
     out = []
-
-    def ok_rank(r):
-        """序列成员 rank 合法性（级牌开关）。"""
-        return True if level_in_seq else r != level
+    seen = set()
 
     def add(mtype, key_rank, order_key, picked, claim):
+        sig = (tuple(sorted(picked)), mtype, key_rank)
+        if sig in seen:
+            return
+        seen.add(sig)
         out.append(Move(mtype, key_rank, order_key, picked, claim))
 
+    def avail(r):
+        return h.by_rank[r] + h.wilds
+
     lv = level
-
-    # --- 单张（含百搭单出：声明为级牌rank）---
-    for r in range(15):
-        if h.cnt[r] > 0:
-            add(SINGLE, r, order_of_rank(r, lv), [h.by_rank[r][0]], [r])
-    if h.w > 0 and h.cnt[lv] == 0:
-        add(SINGLE, lv, order_of_rank(lv, lv), [h.wilds[0]], [lv])
-
-    # --- 对子 ---
+    # 单张（自然牌各一行；百搭可声明为任意非王 rank）
     for r in range(13):
-        if h.cnt[r] >= 2:
-            add(DOUBLE, r, order_of_rank(r, lv), h.by_rank[r][:2], [r, r])
-        elif h.cnt[r] == 1 and h.w >= 1:
-            add(DOUBLE, r, order_of_rank(r, lv), [h.by_rank[r][0], h.wilds[0]], [r, r])
-    if h.cnt[lv] == 0 and h.w >= 2:
-        add(DOUBLE, lv, order_of_rank(lv, lv), h.wilds[:2], [lv, lv])
+        for cid in sorted(set(avail(r))):
+            add(SINGLE, r, order_of_rank(r, lv), [cid], [r])
     for r in (13, 14):
-        if h.cnt[r] >= 2:
-            add(DOUBLE, r, order_of_rank(r, lv), h.by_rank[r][:2], [r, r])
-
-    # --- 三张 ---
+        for cid in sorted(set(h.by_rank[r])):
+            add(SINGLE, r, order_of_rank(r, lv), [cid], [r])
+    # 对子
     for r in range(13):
-        if h.cnt[r] >= 1 and h.cnt[r] + h.w >= 3:
-            res = h.pick(r, 3, 0)
-            if res:
-                add(TRIPLE, r, order_of_rank(r, lv), res[0], res[1])
-
-    # --- 三带二（fullhouse：三张+对子）---
+        for c in _uniq_combos(avail(r), 2):
+            add(DOUBLE, r, order_of_rank(r, lv), c, [r, r])
+    for r in (13, 14):
+        for c in _uniq_combos(h.by_rank[r], 2):
+            add(DOUBLE, r, order_of_rank(r, lv), c, [r, r])
+    # 三张
     for r in range(13):
-        if h.cnt[r] == 0 or h.cnt[r] + h.w < 3:
-            continue
-        wt = max(0, 3 - h.cnt[r])
-        trip = h.pick(r, 3, 0)
-        if not trip:
+        for c in _uniq_combos(avail(r), 3):
+            add(TRIPLE, r, order_of_rank(r, lv), c, [r] * 3)
+    # 三带二（三条 rank r + 对子 rank p，共享百搭池）
+    for r in range(13):
+        trips = _uniq_combos(avail(r), 3)
+        if not trips:
             continue
         for p in range(15):
             if p == r:
                 continue
-            if p >= 13:
-                if h.cnt[p] >= 2:
-                    add(FULLHOUSE, r, order_of_rank(r, lv),
-                        trip[0] + h.by_rank[p][:2], trip[1] + [p, p])
-                continue
-            wp = max(0, 2 - h.cnt[p])
-            if h.cnt[p] == 0 or wt + wp > h.w:
-                continue
-            pair_cards = h.by_rank[p][:2 - wp] + h.wilds[trip[2]:trip[2] + wp]
-            add(FULLHOUSE, r, order_of_rank(r, lv),
-                trip[0] + pair_cards, trip[1] + [p, p])
-
-    # --- 顺子 + 同花顺 ---
-    for seq in STRAIGHT_SEQS:
-        if not all(ok_rank(r) for r in seq):
-            continue
-        need = sum(1 for r in seq if h.cnt[r] == 0)
-        if need <= h.w:
-            picked, claim, wu = [], [], 0
-            for r in seq:
-                if h.cnt[r] > 0:
-                    picked.append(h.by_rank[r][0])
-                else:
-                    picked.append(h.wilds[wu]); wu += 1
-                claim.append(r)
-            top = _seq_top(seq)
-            # 防止纯同花被误判为同花顺：换一张异色自然牌
-            suit_fixed = all(card_rank(c) == cr for c, cr in zip(picked, claim))
-            if suit_fixed and len(set(card_suit(c) for c in picked)) == 1:
-                fixed = False
-                for j, r in enumerate(seq):
-                    for alt in h.by_rank[r]:
-                        if card_suit(alt) != card_suit(picked[j]):
-                            picked[j] = alt
-                            fixed = True
-                            break
-                    if fixed:
-                        break
-            add(STRAIGHT, top, order_of_rank(top, lv), picked, claim)
-        # 同花顺（每花色）
-        for s in range(4):
-            miss = [r for r in seq if (s, r) not in h.by_suit_rank]
-            if len(miss) <= h.w:
-                picked, claim, wu = [], [], 0
-                for r in seq:
-                    cell = h.by_suit_rank.get((s, r))
-                    if cell:
-                        picked.append(cell[0])
-                    else:
-                        picked.append(h.wilds[wu]); wu += 1
-                    claim.append(r)
-                top = _seq_top(seq)
-                add(FLUSHBOMB, top, order_of_rank(top, lv), picked, claim)
-
-    # --- 连对（tube = double×3）---
-    for seq in TUBE_SEQS:
-        if not all(ok_rank(r) for r in seq):
-            continue
-        need = sum(max(0, 2 - h.cnt[r]) for r in seq)
-        if need <= h.w:
-            picked, claim, wu = [], [], 0
-            for r in seq:
-                k = min(2, h.cnt[r])
-                picked += h.by_rank[r][:k]
-                take = 2 - k
-                picked += h.wilds[wu:wu + take]; wu += take
-                claim += [r, r]
-            top = _seq_top(seq)
-            add(TUBE, top, order_of_rank(top, lv), picked, claim)
-
-    # --- 钢板（plate = triple×2）---
-    for seq in PLATE_SEQS:
-        if not all(ok_rank(r) for r in seq):
-            continue
-        need = sum(max(0, 3 - h.cnt[r]) for r in seq)
-        if need <= h.w:
-            picked, claim, wu = [], [], 0
-            for r in seq:
-                k = min(3, h.cnt[r])
-                picked += h.by_rank[r][:k]
-                take = 3 - k
-                picked += h.wilds[wu:wu + take]; wu += take
-                claim += [r, r, r]
-            top = _seq_top(seq)
-            add(PLATE, top, order_of_rank(top, lv), picked, claim)
-
-    # --- 炸弹（4..10 张同 rank，百搭可补）---
+            pairs = _uniq_combos(h.by_rank[p] if p >= 13 else avail(p), 2)
+            for tc in trips:
+                wt = tc.count(wild_id)
+                for pc in pairs:
+                    if wt + pc.count(wild_id) > w:
+                        continue
+                    add(FULLHOUSE, r, order_of_rank(r, lv), tc + pc, [r] * 3 + [p] * 2)
+    # 普通炸（4..10 张同 rank，百搭可补）
     for r in range(13):
-        if h.cnt[r] == 0:
-            continue
-        max_n = min(h.cnt[r] + h.w, 10)
-        for n in range(4, max_n + 1):
-            res = h.pick(r, n, 0)
-            if res:
-                add(NORMALBOMB, r, order_of_rank(r, lv), res[0], res[1])
-
-    # --- 天王炸（4 王）---
+        av = avail(r)
+        for k in range(4, min(len(av), 10) + 1):
+            for c in _uniq_combos(av, k):
+                add(NORMALBOMB, r, order_of_rank(r, lv), c, [r] * k)
+    # 天王炸（4 王）
     if h.cnt[13] >= 2 and h.cnt[14] >= 2:
         add(JOKERBOMB, 14, 14, h.by_rank[13][:2] + h.by_rank[14][:2], [13, 13, 14, 14])
+    # 序列类
+    _seq_moves(h, lv, wild_id, w, add)
 
     if lead is None or lead.type == PASS:
         return out
-    legal = [m for m in out if beats(m, lead, lv)]
-    return [PASS_MOVE] + legal
+    return [PASS_MOVE] + [m for m in out if beats(m, lead, lv)]
 
 
 if __name__ == "__main__":

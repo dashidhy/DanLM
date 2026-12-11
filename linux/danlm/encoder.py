@@ -1,22 +1,30 @@
 # -*- coding: utf-8 -*-
-"""DanLM 编码器 Linux 实现 v3（生产版）— 2026-12-09 皮皮虾。
+"""DanLM 编码器 Linux 实现 v4 — 2026-12-11 皮皮虾。
 
-v3 = 全链路验证版（探针 v8/v9 真值锁定，60/60 决策 Q 逐位复现 maxdiff 4.4e-6）：
+v4 = 按 PR#7 review 修正牌序/天王炸/进贡三态（探针 v13 真值锁定）：
+  - 单/对/三/普通炸牌序 = 物理牌 ID 升序（花色优先），非 (rank,suit)
+  - 三带二百搭先按声明角色分组（三条/对子），组内自然牌在前百搭在后
+  - 同花顺(9) 也按声明序列排（含 A2345 低 A 顺）
+  - 天王炸(10) 无 rank 特征位、无 rank token
+  - 进贡分单贡/双贡/抗贡三态（抗贡哨兵 card=-1 → 红王 token）
 
-token 序列（探针 v9 实锤）：
+Q 值一致性：60 个录制决策上与原引擎最大绝对差 4.4e-6（float32 舍入噪声），
+属「容差内一致」而非逐位相等；token/特征在已录样本上逐位复现。
+
+token 序列：
   初始:   [RANK(level_idx)]                        # level=牌面rank idx
-  事件:   [PLAYER_OFFSET+seat] + play_tokens
+  事件:   [PLAYER_OFFSET+rel_seat] + play_tokens   # 相对座位，决策者恒P0
   play:   [PTYPE_OFFSET+ptype, RANK_OFFSET+key_rank] + [CARD_OFFSET+c, ...]
-          # 牌按 (物理rank, suit) 升序；百搭按物理牌面排序与编码
+          # 天王炸无 rank token；牌序见 order_play_cards
   pass:   [PTYPE_OFFSET+0]
-  圈终:   三连续 pass 后追加 [FLAG_SUB(89)]          # 探针实证
-  决策时: 追加 [PLAYER_OFFSET+my_seat]              # agent 自己的座位
+  圈终:   动态阈值连续 pass 后追加 [FLAG_SUB(89)] 或 [FLAG_WIND(90)]
+  决策时: 追加 [PLAYER_OFFSET+0]
 
-134 维特征（探针 v8 实锤）：
-  [hand 54 维计数 | action 80 维]
+134 维特征：[hand 54 维计数 | action 80 维]
   action 80 = [牌面 card2array(物理牌) 54 | 牌型 onehot 11 | key rank onehot 15]
+  （pass 与天王炸的 rank 后缀全零）
 
-模型前向（探针 v8/v9 实锤）：SiLU MLP、pre-norm block、qk_norm(reshape后)→RoPE、
+模型前向：SiLU MLP、pre-norm block、qk_norm(reshape后)→RoPE、
 ctx 取位置 length-1，q_head(cat[ctx, hemb])。
 """
 
@@ -78,8 +86,12 @@ def is_wildcard(c: int, level: int) -> bool:
 
 
 def order_cards(cards) -> list:
-    """(物理rank, suit) 升序（探针实证：百搭按物理牌面排）。"""
-    return sorted(cards, key=lambda c: (card_rank(c), card_suit(c)))
+    """物理牌 ID 升序（花色优先 H<S<C<D，同花色按 rank；王最后）。
+
+    探针 v13 实锤：单/对/三/普通炸按物理 card ID 排，不是 (rank,suit)。
+    level A 时 HA(12) 在 S2(13) 前；3333 炸含百搭 HA 时 H3(1) HA(12) S3(14) C3(27)。
+    """
+    return sorted(cards)
 
 
 def order_of_rank(r: int, level: int) -> int:
@@ -91,19 +103,27 @@ def order_of_rank(r: int, level: int) -> int:
 
 
 def order_play_cards(cards, ptype, key_rank, level):
-    """探针v11实锤的出牌牌序（token 流用）。
+    """出牌牌序（token 流用，探针 v13 真值锁定）。
 
-    - 三带二(4)：三条(key_rank)在前按花色，对子在后。
-    - 顺子(7)/连对(5)/钢板(6)：按序列位置(声明rank)排，百搭补缺位。
-    - 其余(单/对/三/炸弹)：物理(rank,suit)升序。
+    - 三带二(4)：先按声明角色分配百搭（三条组补足 3 张，其余归对子组），
+      每组内自然牌按 ID 序在前、百搭在后。例：H3 S3 HA | H4 S4。
+    - 顺子(7)/连对(5)/钢板(6)/同花顺(9)：按声明序列位置排，百搭补缺位。
+      例：A2345 同花顺 → SA S2 S3 S4 S5；23456 含百搭 → S2 S3 S4 H5 S6。
+    - 其余(单/对/三/普通炸/天王炸)：物理牌 ID 升序。
     """
     if ptype == 4:
-        main = sorted([c for c in cards if card_rank(c) == key_rank], key=card_suit)
-        side = order_cards([c for c in cards if card_rank(c) != key_rank])
-        return main + side
-    if ptype in (5, 6, 7):
-        seqs = {5: TUBE_SEQS, 6: PLATE_SEQS, 7: STRAIGHT_SEQS}[ptype]
-        gsize = {5: 2, 6: 3, 7: 1}[ptype]
+        wilds = [c for c in cards if is_wildcard(c, level)]
+        nat_key = sorted(c for c in cards
+                         if not is_wildcard(c, level) and card_rank(c) == key_rank)
+        nat_other = sorted(c for c in cards
+                           if not is_wildcard(c, level) and card_rank(c) != key_rank)
+        n_wild_trip = max(0, 3 - len(nat_key))
+        trip = nat_key + wilds[:n_wild_trip]
+        pair = nat_other + wilds[n_wild_trip:]
+        return trip + pair
+    if ptype in (5, 6, 7, 9):
+        seqs = {5: TUBE_SEQS, 6: PLATE_SEQS, 7: STRAIGHT_SEQS, 9: STRAIGHT_SEQS}[ptype]
+        gsize = {5: 2, 6: 3, 7: 1, 9: 1}[ptype]
         seq = next((s for s in seqs if s[-1] == key_rank), None)
         if seq is None:
             return order_cards(cards)
@@ -113,7 +133,7 @@ def order_play_cards(cards, ptype, key_rank, level):
         for c in naturals:
             byrank.setdefault(card_rank(c), []).append(c)
         for r in byrank:
-            byrank[r].sort(key=card_suit)
+            byrank[r].sort()
         wi = 0
         out = []
         for r in seq:
@@ -139,12 +159,12 @@ def card2array(cards) -> np.ndarray:
 
 
 def play_to_feat(cards, ptype: int, key_rank: int) -> np.ndarray:
-    """80 维动作行（探针 v8 锁定）。"""
+    """80 维动作行（探针 v8 锁定；天王炸无 rank 位，探针 v13 实锤 key=null）。"""
     f = np.zeros(FEAT_DIM, dtype=np.float32)
     for c in cards:
         f[c] += 1.0
     f[54 + ptype] = 1.0
-    if ptype != 0:
+    if ptype != 0 and ptype != 10:   # pass 与天王炸均无 rank 后缀
         f[65 + key_rank] = 1.0
     return f
 
@@ -193,10 +213,10 @@ class DanTokenizer:
 
     def _emit_play(self, ptype, key_rank, cards):
         self.toks.append(PTYPE_OFFSET + ptype)
-        if ptype != 0:
+        if ptype != 0 and ptype != 10:   # 天王炸无 rank token（探针 v13）
             self.toks.append(RANK_OFFSET + key_rank)
-            for c in order_play_cards(cards, ptype, key_rank, self.level):
-                self.toks.append(CARD_OFFSET + c)
+        for c in order_play_cards(cards, ptype, key_rank, self.level):
+            self.toks.append(CARD_OFFSET + c)
 
     def observe_play(self, seat: int, cards, ptype: int, key_rank: int, rest=None):
         """一手牌（含 pass: cards=[], ptype=0）。rest=各家剩牌（notify 提供）。
@@ -235,22 +255,39 @@ class DanTokenizer:
         self.toks.append(PLAYER_OFFSET + ((seat - self.my_seat) % 4))
         self.toks.append(PTYPE_FINISHED)
 
-    def observe_tribute(self, records):
-        """进贡/还贡 token（探针v12实锤）。records=[(giver,receiver,card),...]，
-        前半 give 后半 back。相对座位。
-        GIVE = [TRI_GIVE(86), TRI_OPPO(88), P_giver, card]
-        BACK = [TRI_BACK(87), P_receiver, P_giver, card]
+    def observe_tribute(self, records, anti=False):
+        """进贡/还贡 token（探针 v13 真值，单贡/双贡/抗贡三态分开）。
+
+        records=[(giver,receiver,card),...]，相对座位 (seat-my_seat)%4。
+        - 双贡（2 give + 2 back）：GIVE=[86, 88(TRI_OPPO), P_giver, card]
+        - 单贡（1 give + 1 back）：GIVE=[86, P_receiver, P_giver, card]
+        - BACK（单/双通用）：[87, P_receiver, P_giver, card]
+        - 抗贡（anti，哨兵 records giver==receiver、card==-1）：
+          每条=[86, P_receiver, P_giver, HR]，无 BACK；card=-1 映射红王(53)。
         """
-        n = len(records) // 2
+        if anti or any(c == -1 for (_, _, c) in records):
+            for (giver, receiver, card) in records:
+                grel = (giver - self.my_seat) % 4
+                rrel = (receiver - self.my_seat) % 4
+                self.toks.append(TRI_GIVE)
+                self.toks.append(PLAYER_OFFSET + rrel)
+                self.toks.append(PLAYER_OFFSET + grel)
+                self.toks.append(CARD_OFFSET + (53 if card == -1 else card))
+            return
+        n = len(records) // 2   # give 条数（1=单贡，2=双贡）
         for i, (giver, receiver, card) in enumerate(records):
             grel = (giver - self.my_seat) % 4
+            rrel = (receiver - self.my_seat) % 4
             if i < n:  # give
                 self.toks.append(TRI_GIVE)
-                self.toks.append(TRI_OPPO)
-                self.toks.append(PLAYER_OFFSET + grel)
+                if n >= 2:  # 双贡
+                    self.toks.append(TRI_OPPO)
+                    self.toks.append(PLAYER_OFFSET + grel)
+                else:       # 单贡
+                    self.toks.append(PLAYER_OFFSET + rrel)
+                    self.toks.append(PLAYER_OFFSET + grel)
                 self.toks.append(CARD_OFFSET + card)
-            else:  # back
-                rrel = (receiver - self.my_seat) % 4
+            else:      # back
                 self.toks.append(TRI_BACK)
                 self.toks.append(PLAYER_OFFSET + rrel)
                 self.toks.append(PLAYER_OFFSET + grel)
@@ -268,17 +305,3 @@ class DanTokenizer:
         self.max_player = None
         self.finished = set()
 
-
-# ---------------- 兼容旧接口 ----------------
-def tokenize_events(events, viewer, level, **kwargs):
-    tk = DanTokenizer(level, viewer)
-    for ev in events:
-        kind, seat = ev[0], ev[1]
-        if kind == "pass":
-            tk.observe_play(seat, [], 0, None)
-        elif kind == "play":
-            _, ptype, claim_ranks, key = ev[2]
-            tk.observe_play(seat, ev[2].get("cards", []), ptype, key)
-        elif kind == "finished":
-            tk.observe_finished(seat)
-    return tk.decision_tokens()

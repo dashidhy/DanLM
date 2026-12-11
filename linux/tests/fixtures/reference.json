@@ -1,0 +1,2011 @@
+{
+ "_provenance": "Captured from the original DanLM engine (macOS/arm64) via probes v13/v13b on 2026-12-11. Reference truth for regression tests; see tests/README.md.",
+ "ordering": [
+  {
+   "name": "levA_pair_wild",
+   "level": 12,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    12,
+    13
+   ],
+   "ptype": 2,
+   "key_rank": 0,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    83,
+    4,
+    61,
+    71,
+    17,
+    18,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "levA_fh_wild_trip",
+   "level": 12,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    1,
+    14,
+    12,
+    2,
+    15
+   ],
+   "ptype": 4,
+   "key_rank": 1,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    83,
+    4,
+    63,
+    72,
+    6,
+    19,
+    17,
+    7,
+    20,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "levA_fh_wild_pair",
+   "level": 12,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    1,
+    14,
+    27,
+    12,
+    2
+   ],
+   "ptype": 4,
+   "key_rank": 1,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    83,
+    4,
+    63,
+    72,
+    6,
+    19,
+    32,
+    7,
+    17,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "lev2_ace_low_flush",
+   "level": 0,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    25,
+    13,
+    14,
+    15,
+    16
+   ],
+   "ptype": 9,
+   "key_rank": 3,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    71,
+    4,
+    68,
+    74,
+    30,
+    18,
+    19,
+    20,
+    21,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "lev5_flush_wild",
+   "level": 3,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    13,
+    14,
+    15,
+    17,
+    3
+   ],
+   "ptype": 9,
+   "key_rank": 4,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    74,
+    4,
+    68,
+    75,
+    18,
+    19,
+    20,
+    8,
+    22,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "levA_bomb_wild",
+   "level": 12,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    1,
+    14,
+    27,
+    12
+   ],
+   "ptype": 8,
+   "key_rank": 1,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    83,
+    4,
+    67,
+    72,
+    6,
+    17,
+    19,
+    32,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "lev2_straight_wild",
+   "level": 0,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    13,
+    14,
+    15,
+    16,
+    0
+   ],
+   "ptype": 7,
+   "key_rank": 4,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    71,
+    4,
+    66,
+    75,
+    18,
+    19,
+    20,
+    21,
+    5,
+    4,
+    70,
+    1
+   ]
+  },
+  {
+   "name": "lev2_jokerbomb",
+   "level": 0,
+   "my_seat": 1,
+   "seat": 0,
+   "cards": [
+    52,
+    52,
+    53,
+    53
+   ],
+   "ptype": 10,
+   "key_rank": 14,
+   "rest": [
+    0,
+    27,
+    27,
+    27
+   ],
+   "expected_tokens": [
+    71,
+    4,
+    69,
+    57,
+    57,
+    58,
+    58,
+    4,
+    70,
+    1
+   ]
+  }
+ ],
+ "tribute": [
+  {
+   "name": "tri_single",
+   "level": 3,
+   "my_seat": 0,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     0,
+     3,
+     1
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    1,
+    4,
+    58,
+    87,
+    4,
+    1,
+    6,
+    1
+   ]
+  },
+  {
+   "name": "tri_single",
+   "level": 3,
+   "my_seat": 1,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     0,
+     3,
+     1
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    4,
+    3,
+    58,
+    87,
+    3,
+    4,
+    6,
+    1
+   ]
+  },
+  {
+   "name": "tri_single",
+   "level": 3,
+   "my_seat": 2,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     0,
+     3,
+     1
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    3,
+    2,
+    58,
+    87,
+    2,
+    3,
+    6,
+    1
+   ]
+  },
+  {
+   "name": "tri_single",
+   "level": 3,
+   "my_seat": 3,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     0,
+     3,
+     1
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    2,
+    1,
+    58,
+    87,
+    1,
+    2,
+    6,
+    1
+   ]
+  },
+  {
+   "name": "tri_double",
+   "level": 3,
+   "my_seat": 0,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     1,
+     2,
+     29
+    ],
+    [
+     0,
+     3,
+     1
+    ],
+    [
+     2,
+     1,
+     0
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    88,
+    4,
+    58,
+    86,
+    88,
+    2,
+    34,
+    87,
+    4,
+    1,
+    6,
+    87,
+    2,
+    3,
+    5,
+    1
+   ]
+  },
+  {
+   "name": "tri_double",
+   "level": 3,
+   "my_seat": 1,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     1,
+     2,
+     29
+    ],
+    [
+     0,
+     3,
+     1
+    ],
+    [
+     2,
+     1,
+     0
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    88,
+    3,
+    58,
+    86,
+    88,
+    1,
+    34,
+    87,
+    3,
+    4,
+    6,
+    87,
+    1,
+    2,
+    5,
+    1
+   ]
+  },
+  {
+   "name": "tri_double",
+   "level": 3,
+   "my_seat": 2,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     1,
+     2,
+     29
+    ],
+    [
+     0,
+     3,
+     1
+    ],
+    [
+     2,
+     1,
+     0
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    88,
+    2,
+    58,
+    86,
+    88,
+    4,
+    34,
+    87,
+    2,
+    3,
+    6,
+    87,
+    4,
+    1,
+    5,
+    1
+   ]
+  },
+  {
+   "name": "tri_double",
+   "level": 3,
+   "my_seat": 3,
+   "records": [
+    [
+     3,
+     0,
+     53
+    ],
+    [
+     1,
+     2,
+     29
+    ],
+    [
+     0,
+     3,
+     1
+    ],
+    [
+     2,
+     1,
+     0
+    ]
+   ],
+   "anti": false,
+   "expected_tokens": [
+    74,
+    86,
+    88,
+    1,
+    58,
+    86,
+    88,
+    3,
+    34,
+    87,
+    1,
+    2,
+    6,
+    87,
+    3,
+    4,
+    5,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti",
+   "level": 3,
+   "my_seat": 0,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    4,
+    4,
+    58,
+    86,
+    4,
+    4,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti",
+   "level": 3,
+   "my_seat": 1,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    3,
+    3,
+    58,
+    86,
+    3,
+    3,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti",
+   "level": 3,
+   "my_seat": 2,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    2,
+    2,
+    58,
+    86,
+    2,
+    2,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti",
+   "level": 3,
+   "my_seat": 3,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    1,
+    1,
+    58,
+    86,
+    1,
+    1,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti_double",
+   "level": 3,
+   "my_seat": 0,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    4,
+    4,
+    58,
+    86,
+    4,
+    4,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti_double",
+   "level": 3,
+   "my_seat": 1,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    3,
+    3,
+    58,
+    86,
+    3,
+    3,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti_double",
+   "level": 3,
+   "my_seat": 2,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    2,
+    2,
+    58,
+    86,
+    2,
+    2,
+    58,
+    1
+   ]
+  },
+  {
+   "name": "tri_anti_double",
+   "level": 3,
+   "my_seat": 3,
+   "records": [
+    [
+     3,
+     3,
+     -1
+    ],
+    [
+     3,
+     3,
+     -1
+    ]
+   ],
+   "anti": true,
+   "expected_tokens": [
+    74,
+    86,
+    1,
+    1,
+    58,
+    86,
+    1,
+    1,
+    58,
+    1
+   ]
+  }
+ ],
+ "candidates": [
+  {
+   "name": "cand_level_in_straight",
+   "level": 0,
+   "hand": [
+    13,
+    1,
+    28,
+    42,
+    17
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      13
+     ],
+     "ptype": 1,
+     "key": 0
+    },
+    {
+     "cards": [
+      1
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      28
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      42
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      17
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      1,
+      13,
+      17,
+      28,
+      42
+     ],
+     "ptype": 7,
+     "key": 4
+    }
+   ]
+  },
+  {
+   "name": "cand_phys_variants",
+   "level": 0,
+   "hand": [
+    1,
+    14
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      14
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      1
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      1,
+      14
+     ],
+     "ptype": 2,
+     "key": 1
+    }
+   ]
+  },
+  {
+   "name": "cand_wild_pair_fh",
+   "level": 0,
+   "hand": [
+    1,
+    14,
+    27,
+    0,
+    0
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 0
+    },
+    {
+     "cards": [
+      27
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      14
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      1
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 6
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 7
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 8
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 9
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 10
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 11
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 12
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 0
+    },
+    {
+     "cards": [
+      14,
+      27
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      1,
+      27
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      1,
+      14
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      27
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      14
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      1
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 2
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 3
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 4
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 5
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 6
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 7
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 8
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 9
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 10
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 11
+    },
+    {
+     "cards": [
+      0,
+      0
+     ],
+     "ptype": 2,
+     "key": 12
+    },
+    {
+     "cards": [
+      1,
+      14,
+      27
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      14,
+      27
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      1,
+      27
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      1,
+      14
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      27
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      14
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      1
+     ],
+     "ptype": 3,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      1,
+      14,
+      27
+     ],
+     "ptype": 4,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      1,
+      14,
+      27
+     ],
+     "ptype": 8,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      14,
+      27
+     ],
+     "ptype": 8,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      1,
+      27
+     ],
+     "ptype": 8,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      1,
+      14
+     ],
+     "ptype": 8,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      0,
+      1,
+      14,
+      27
+     ],
+     "ptype": 8,
+     "key": 1
+    }
+   ]
+  },
+  {
+   "name": "cand_natural_flush",
+   "level": 0,
+   "hand": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      1
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      2
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      4
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      5
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "ptype": 9,
+     "key": 5
+    }
+   ]
+  },
+  {
+   "name": "cand_wild_variants",
+   "level": 0,
+   "hand": [
+    1,
+    14,
+    0
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 0
+    },
+    {
+     "cards": [
+      14
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      1
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 6
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 7
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 8
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 9
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 10
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 11
+    },
+    {
+     "cards": [
+      0
+     ],
+     "ptype": 1,
+     "key": 12
+    },
+    {
+     "cards": [
+      1,
+      14
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      14
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      1
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      0,
+      1,
+      14
+     ],
+     "ptype": 3,
+     "key": 1
+    }
+   ]
+  },
+  {
+   "name": "cand_level_tube",
+   "level": 3,
+   "hand": [
+    3,
+    16,
+    4,
+    17,
+    5,
+    18
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 0
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      16
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      17
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      4
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      18
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      5
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 6
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 7
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 8
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 9
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 10
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 11
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 12
+    },
+    {
+     "cards": [
+      3,
+      16
+     ],
+     "ptype": 2,
+     "key": 3
+    },
+    {
+     "cards": [
+      4,
+      17
+     ],
+     "ptype": 2,
+     "key": 4
+    },
+    {
+     "cards": [
+      3,
+      17
+     ],
+     "ptype": 2,
+     "key": 4
+    },
+    {
+     "cards": [
+      3,
+      4
+     ],
+     "ptype": 2,
+     "key": 4
+    },
+    {
+     "cards": [
+      5,
+      18
+     ],
+     "ptype": 2,
+     "key": 5
+    },
+    {
+     "cards": [
+      3,
+      18
+     ],
+     "ptype": 2,
+     "key": 5
+    },
+    {
+     "cards": [
+      3,
+      5
+     ],
+     "ptype": 2,
+     "key": 5
+    },
+    {
+     "cards": [
+      3,
+      4,
+      17
+     ],
+     "ptype": 3,
+     "key": 4
+    },
+    {
+     "cards": [
+      3,
+      5,
+      18
+     ],
+     "ptype": 3,
+     "key": 5
+    },
+    {
+     "cards": [
+      3,
+      4,
+      5,
+      17,
+      18
+     ],
+     "ptype": 4,
+     "key": 4
+    },
+    {
+     "cards": [
+      3,
+      4,
+      5,
+      17,
+      18
+     ],
+     "ptype": 4,
+     "key": 5
+    },
+    {
+     "cards": [
+      3,
+      4,
+      5,
+      16,
+      17,
+      18
+     ],
+     "ptype": 5,
+     "key": 5
+    }
+   ]
+  },
+  {
+   "name": "cand_level_straight_flush",
+   "level": 3,
+   "hand": [
+    13,
+    14,
+    15,
+    16,
+    3
+   ],
+   "expected_rows": [
+    {
+     "cards": [
+      13
+     ],
+     "ptype": 1,
+     "key": 0
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 0
+    },
+    {
+     "cards": [
+      14
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 1
+    },
+    {
+     "cards": [
+      15
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 2
+    },
+    {
+     "cards": [
+      16
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 3
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 4
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 5
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 6
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 7
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 8
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 9
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 10
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 11
+    },
+    {
+     "cards": [
+      3
+     ],
+     "ptype": 1,
+     "key": 12
+    },
+    {
+     "cards": [
+      3,
+      13
+     ],
+     "ptype": 2,
+     "key": 0
+    },
+    {
+     "cards": [
+      3,
+      14
+     ],
+     "ptype": 2,
+     "key": 1
+    },
+    {
+     "cards": [
+      3,
+      15
+     ],
+     "ptype": 2,
+     "key": 2
+    },
+    {
+     "cards": [
+      3,
+      16
+     ],
+     "ptype": 2,
+     "key": 3
+    },
+    {
+     "cards": [
+      3,
+      13,
+      14,
+      15,
+      16
+     ],
+     "ptype": 7,
+     "key": 3
+    },
+    {
+     "cards": [
+      3,
+      13,
+      14,
+      15,
+      16
+     ],
+     "ptype": 7,
+     "key": 4
+    },
+    {
+     "cards": [
+      3,
+      13,
+      14,
+      15,
+      16
+     ],
+     "ptype": 9,
+     "key": 3
+    },
+    {
+     "cards": [
+      3,
+      13,
+      14,
+      15,
+      16
+     ],
+     "ptype": 9,
+     "key": 4
+    }
+   ]
+  }
+ ],
+ "beats": [
+  {
+   "name": "tube_natural_rank",
+   "level": 4,
+   "lead_hand": [
+    3,
+    16,
+    4,
+    17,
+    5,
+    18
+   ],
+   "follow_hand": [
+    2,
+    15,
+    3,
+    16,
+    4,
+    17
+   ],
+   "lead_ptype": 5,
+   "follow_should_be_pass_only": true
+  }
+ ]
+}

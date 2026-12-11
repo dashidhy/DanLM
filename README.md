@@ -4,23 +4,18 @@ An end-to-end game AI that learns entirely from self-play reinforcement learning
 
 ---
 
-> ## 🐧 Run DanLM on Linux — community contribution in [`linux/`](linux/)
+> ## 🐧 Linux inference — community contribution in [`linux/`](linux/)
 >
-> This fork adds a **pure-PyTorch Linux reproduction** of the `dansformer_v1` inference
-> path, so you can run DanLM on Linux **without the macOS/arm64 `danzero` `.so` binaries**
-> (which cannot be imported on Linux at all). It also includes a bridge to the open-source
-> [NiuMa](https://github.com/niuma-wj/server) card-game platform for **self-hosted online
-> play** — real humans against the model in a browser.
+> A **pure-PyTorch Linux reproduction** of the `dansformer_v1` inference path, so the
+> model can run on Linux **without the macOS/arm64 `danzero` `.so` binaries** (which
+> cannot be imported on Linux at all).
 >
-> - ✅ **Bit-exact** against the original engine: 60/60 recorded decisions reproduce the
->   original Q-values (max abs diff `4.4e-6`); token stream and features verified exact.
-> - 📦 Network + 91-token encoder + 134-dim features + Guandan rules, a NiuMa protocol
->   adapter, and a four-agent self-play demo — quickstart in **[`linux/README.md`](linux/README.md)**.
+> - Network + 91-token encoder + 134-dim features + Guandan move rules, a four-agent
+>   self-play demo, and regression fixtures — quickstart in **[`linux/README.md`](linux/README.md)**.
+> - Verified against the original engine on recorded decisions: Q-values agree within
+>   `4.4e-6` max abs diff; token streams and features checked against captured reference data.
 > - ⚖️ Community reproduction, **non-commercial** (same license as upstream); model weights
 >   are not redistributed here. Not an official release — all credit to the DanLM authors.
-> - 🔁 Upstream PR: [dashidhy/DanLM#7](https://github.com/dashidhy/DanLM/pull/7).
->
-> If you want to serve DanLM from a Linux box or build your own online-play stack, start there.
 
 ---
 

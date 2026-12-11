@@ -78,21 +78,28 @@ def main():
         mv = cands[int(np.argmax(q))]
         cards, pt, key = mv.cards, mv.type, mv.key_rank
         decisions += 1
+        # 先更新手牌，再把行动后的剩牌数传给 tokenizer（Finished/圈终/接风依赖它）
+        if pt != 0:
+            for c in cards:
+                hands[seat].remove(c)
+        rest = [len(h) for h in hands]
         for s in range(4):
-            tk[s].observe_play(seat, cards, pt, key)
+            tk[s].observe_play(seat, cards, pt, key, rest=rest)
 
         if pt == 0:
             pass_streak += 1
             log.append(f"  seat{seat} pass")
         else:
-            for c in cards:
-                hands[seat].remove(c)
             greater, greater_seat, pass_streak = mv, seat, 0
             log.append(f"  seat{seat} {'lead' if leading else 'beat'} {PLAY_TYPES[pt]} [{cs(cards)}]")
             if not hands[seat]:
                 finished.append(seat)
                 active.remove(seat)
                 log.append(f"  * seat{seat} finished #{len(finished)}")
+                # 双下：一队包揽前二，参考引擎立即终局
+                if len(finished) >= 2 and TEAM[finished[0]] == TEAM[finished[1]]:
+                    log.append(f"  * DOUBLE DOWN: team {TEAM[finished[0]]} took 1st & 2nd, round ends")
+                    break
 
         others = len(active) - (1 if greater_seat in active else 0)
         if pt == 0 and pass_streak >= max(1, others):
@@ -111,6 +118,11 @@ def main():
         last = [s for s in range(4) if s not in finished][0]
         finished.append(last)
         log.append(f"  * seat{last} last")
+    elif len(finished) == 2:
+        # 双下终局：剩余两家按座位顺序列为 3rd/4th
+        rest_seats = [s for s in range(4) if s not in finished]
+        finished.extend(rest_seats)
+        log.append(f"  * remaining seats {rest_seats} ranked 3rd/4th (double down)")
 
     print("\n".join(log))
     print(f"\n=== done in {time.time()-t0:.1f}s, {decisions} decisions ===")
