@@ -13,7 +13,8 @@ An end-to-end game AI that learns entirely from self-play reinforcement learning
 > - Network + 91-token encoder + 134-dim features + Guandan move rules, a four-agent
 >   self-play demo, and regression fixtures — quickstart in **[`linux/README.md`](linux/README.md)**.
 > - Verified against the original engine on recorded decisions: Q-values agree within
->   `4.4e-6` max abs diff; token streams and features checked against captured reference data.
+>   `3.6e-6` max abs diff (63 decisions, tolerance `1e-4`); token streams and candidate
+>   sets checked against captured reference data.
 > - ⚖️ Community reproduction, **non-commercial** (same license as upstream); model weights
 >   are not redistributed here. Not an official release — all credit to the DanLM authors.
 
