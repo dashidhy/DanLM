@@ -1,0 +1,19 @@
+name: Probe v13 blind-spot scenarios
+on:
+  workflow_dispatch: {}
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy torch --quiet
+      - run: python probe_danzero_v13.py
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe13
+          path: /tmp/probe13.json
+          if-no-files-found: warn
