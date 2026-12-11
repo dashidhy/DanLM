@@ -2,6 +2,24 @@
 
 An end-to-end game AI that learns entirely from self-play reinforcement learning and next-token prediction of raw game history, with **truly zero domain knowledge — no policy priors, no hand-crafted features**, what you see is what the AI get, surpassing hand-crafted SOTA in GuanDan (掼蛋) and DouDiZhu (斗地主), two complex multi-player trick-taking card games hugely popular across China.
 
+---
+
+> ## 🐧 Linux inference — community contribution in [`linux/`](linux/)
+>
+> A **pure-PyTorch Linux reproduction** of the `dansformer_v1` inference path, so the
+> model can run on Linux **without the macOS/arm64 `danzero` `.so` binaries** (which
+> cannot be imported on Linux at all).
+>
+> - Network + 91-token encoder + 134-dim features + Guandan move rules, a four-agent
+>   self-play demo, and regression fixtures — quickstart in **[`linux/README.md`](linux/README.md)**.
+> - Verified against the original engine on recorded decisions: Q-values agree within
+>   `3.6e-6` max abs diff (63 decisions, tolerance `1e-4`); token streams and candidate
+>   sets checked against captured reference data.
+> - ⚖️ Community reproduction, **non-commercial** (same license as upstream); model weights
+>   are not redistributed here. Not an official release — all credit to the DanLM authors.
+
+---
+
 <a href="https://www.star-history.com/?repos=dashidhy%2Fdanlm&type=date&legend=top-left">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=dashidhy/danlm&type=date&theme=dark&legend=top-left" />

@@ -1,0 +1,14 @@
+DanLM on Linux — community inference reproduction
+=================================================
+
+This directory is an independent, clean-room community reproduction of the
+DanLM `dansformer_v1` inference path (network + tokenizer + feature encoder +
+Guandan move rules), enabling Linux inference without the original macOS/arm64
+`danzero` `.so` binaries.
+
+It is NOT an official DanLM release. All credit for the model, training method,
+and original engine belongs to the DanLM authors (https://github.com/dashidhy/DanLM).
+
+The code is licensed under the same terms as upstream DanLM: Apache License 2.0
+with the non-commercial restriction (see LICENSE, Section 10). Model weights are
+not included; obtain them from the upstream repository under its license.
